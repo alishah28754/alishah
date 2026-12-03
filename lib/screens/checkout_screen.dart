@@ -520,7 +520,7 @@ Thank you for shopping at K-TEX!
         ),
       );
       return {
-        'product_id': int.tryParse(p.id),
+        'product_id': p.id,
         'name': p.name,
         'price': p.price,
         'quantity': cartItem.quantity,

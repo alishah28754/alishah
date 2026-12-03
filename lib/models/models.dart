@@ -34,14 +34,15 @@ class BannerSlide {
     this.category,
   });
 
-  // For future API integration
+  /// Accepts both the old format (id / image_url) and K-TEX collections
+  /// from GET /api/collections (_id / name / description / image / slug).
   factory BannerSlide.fromJson(Map<String, dynamic> json) {
     return BannerSlide(
-      id: json['id']?.toString() ?? '',
-      title: json['title'] ?? '',
-      subtitle: json['subtitle'] ?? '',
-      imageUrl: json['image_url'] ?? '',
-      category: json['category'],
+      id: (json['_id'] ?? json['id'])?.toString() ?? '',
+      title: (json['title'] ?? json['name'] ?? '').toString(),
+      subtitle: (json['subtitle'] ?? json['description'] ?? '').toString(),
+      imageUrl: (json['image_url'] ?? json['image'] ?? '').toString(),
+      category: (json['category'] ?? json['name'])?.toString(),
     );
   }
 
@@ -84,20 +85,68 @@ class Product {
     this.metadata,
   });
 
-  // For future API integration
+  /// Accepts both the old format and K-TEX products from GET /api/products:
+  /// `_id`, `images[].url`, `price` (regular), `discountPrice` (sale price),
+  /// `pageType`, `category`, `stock`, `isFeatured`, `isNewArrival`, `colors`.
   factory Product.fromJson(Map<String, dynamic> json) {
+    // Image: image_url → images[0].url → colors[0].images[0].url
+    String image = (json['image_url'] ?? '').toString();
+    final images = json['images'];
+    if (image.isEmpty && images is List && images.isNotEmpty) {
+      final first = images.first;
+      image = (first is Map ? first['url'] : first)?.toString() ?? '';
+    }
+    final colors = json['colors'];
+    if (image.isEmpty && colors is List && colors.isNotEmpty) {
+      final c = colors.first;
+      final cImages = c is Map ? c['images'] : null;
+      if (cImages is List && cImages.isNotEmpty && cImages.first is Map) {
+        image = cImages.first['url']?.toString() ?? '';
+      }
+    }
+
+    // Price: on K-TEX, discountPrice (when > 0 and lower) is what the customer pays.
+    final regular = _toInt(json['price']);
+    final sale = _toInt(json['discountPrice']);
+    final onSale = sale > 0 && sale < regular;
+    final price = onSale ? sale : regular;
+    final originalPrice =
+        _toIntOrNull(json['original_price']) ?? (onSale ? regular : null);
+    final discount = _toIntOrNull(json['discount_percent']) ??
+        (onSale ? (((regular - sale) * 100) / regular).round() : null);
+
+    String? label = json['sold_label']?.toString();
+    if (label == null) {
+      if (json['isNewArrival'] == true) {
+        label = 'New Arrival';
+      } else if (json['isFreeDelivery'] == true) {
+        label = 'Free Delivery';
+      }
+    }
+
+    final meta = <String, dynamic>{
+      if (json['metadata'] is Map) ...Map<String, dynamic>.from(json['metadata']),
+      if (json['slug'] != null) 'slug': json['slug'],
+      if (json['pageType'] != null) 'pageType': json['pageType'],
+      if (json['sku'] != null) 'sku': json['sku'],
+      if (colors is List) 'colors': colors,
+      if (json['sizes'] is List) 'sizes': json['sizes'],
+      if (json['ratings'] != null) 'ratings': json['ratings'],
+      if (json['numOfReviews'] != null) 'numOfReviews': json['numOfReviews'],
+    };
+
     return Product(
-      id: json['id']?.toString() ?? '',
-      name: json['name'] ?? '',
-      imageUrl: json['image_url'] ?? '',
-      price: _toInt(json['price']),
-      originalPrice: _toIntOrNull(json['original_price']),
-      discountPercent: _toIntOrNull(json['discount_percent']),
-      soldLabel: json['sold_label']?.toString(),
+      id: (json['_id'] ?? json['id'])?.toString() ?? '',
+      name: (json['name'] ?? '').toString(),
+      imageUrl: image,
+      price: price,
+      originalPrice: originalPrice,
+      discountPercent: discount,
+      soldLabel: label,
       stock: _toInt(json['stock']),
-      isPremium: json['is_premium'] ?? false,
-      category: json['category'],
-      metadata: json['metadata'],
+      isPremium: json['is_premium'] == true || json['isFeatured'] == true,
+      category: (json['category'] ?? json['pageType'])?.toString(),
+      metadata: meta.isEmpty ? null : meta,
     );
   }
 

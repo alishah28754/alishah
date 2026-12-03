@@ -13,11 +13,16 @@ import 'package:ktex_home/models/order_model.dart';
 import 'package:ktex_home/screens/location_picker_screen.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'dart:typed_data';
+import 'package:ktex_home/services/api_service.dart';
 
 class BuyNowScreen extends StatefulWidget {
   final Product product;
 
-  const BuyNowScreen({super.key, required this.product});
+  /// Quantity chosen on the product page.
+  final int initialQuantity;
+
+  const BuyNowScreen({super.key, required this.product, this.initialQuantity = 1});
 
   @override
   State<BuyNowScreen> createState() => _BuyNowScreenState();
@@ -32,12 +37,14 @@ class _BuyNowScreenState extends State<BuyNowScreen> {
   final _cityController = TextEditingController();
   final _transactionIdController = TextEditingController();
 
-  String _selectedPaymentMethod = 'easypaisa';
+  String _selectedPaymentMethod = 'cod';
   String _selectedSize = 'M';
+  String? _selectedColor;
+  bool _isPlacing = false;
   int _quantity = 1;
   int _currentStep = 0;
   bool _showClaimCode = false;
-  File? _screenshotImage;
+  Uint8List? _screenshotBytes; // works on Android and Chrome
   bool _isImageUploaded = false;
 
   List<String> _cityAreas = [];
@@ -45,12 +52,64 @@ class _BuyNowScreenState extends State<BuyNowScreen> {
   bool _isLoadingAreas = false;
 
   final List<String> _sizes = ['S', 'M', 'L', 'XL', 'XXL'];
+  // Same methods and accounts as the website checkout (ktex-frontend src/config.js).
   final List<Map<String, dynamic>> _paymentMethods = [
-    {'id': 'easypaisa', 'name': 'Easypaisa', 'icon': Icons.wallet, 'color': const Color(0xFF0066B4)},
-    {'id': 'jazzcash', 'name': 'JazzCash', 'icon': Icons.wallet, 'color': const Color(0xFFFF6B00)},
-    {'id': 'bank', 'name': 'Bank Transfer', 'icon': Icons.account_balance, 'color': AppColors.primary},
-    {'id': 'cod', 'name': 'Cash on Delivery', 'icon': Icons.payments_outlined, 'color': AppColors.goldDark},
+    {
+      'id': 'cod',
+      'name': 'Cash on Delivery',
+      'subtitle': 'Pay when you receive your order',
+      'icon': Icons.payments_outlined,
+      'color': const Color(0xFF2ECC71),
+      'details': <String>['Pay when you receive your order', 'No advance payment required'],
+    },
+    {
+      'id': 'easypaisa',
+      'name': 'EasyPaisa',
+      'subtitle': 'Send to our EasyPaisa account',
+      'icon': Icons.account_balance_wallet_outlined,
+      'color': const Color(0xFF00A651),
+      'details': <String>['Account Title: Wajid', 'Number: 03329230018'],
+      'copy': '03329230018',
+    },
+    {
+      'id': 'jazzcash',
+      'name': 'JazzCash',
+      'subtitle': 'Send to our JazzCash account',
+      'icon': Icons.account_balance_wallet_outlined,
+      'color': const Color(0xFFE30613),
+      'details': <String>['Account Title: Tanzeela Khalid', 'Number: 03254324502'],
+      'copy': '03254324502',
+    },
+    {
+      'id': 'bank',
+      'name': 'Bank Transfer',
+      'subtitle': 'UBL bank account',
+      'icon': Icons.account_balance,
+      'color': const Color(0xFF1A73E8),
+      'details': <String>[
+        'Bank: UBL',
+        'Account Title: Ktex',
+        'Account #: 380291274',
+        'IBAN: PK46UNIL0109000380291274',
+      ],
+      'copy': 'PK46UNIL0109000380291274',
+    },
   ];
+
+  Map<String, dynamic> get _currentMethod =>
+      _paymentMethods.firstWhere((m) => m['id'] == _selectedPaymentMethod);
+
+  @override
+  void initState() {
+    super.initState();
+    _quantity = widget.initialQuantity < 1 ? 1 : widget.initialQuantity;
+    // Product page passes the name as "Product (M, Black)".
+    final m = RegExp(r'\(([^,()]+)(?:, ([^()]+))?\)$').firstMatch(widget.product.name);
+    if (m != null) {
+      _selectedSize = m.group(1)!.trim();
+      _selectedColor = m.group(2)?.trim();
+    }
+  }
 
   final ImagePicker _imagePicker = ImagePicker();
 
@@ -224,7 +283,9 @@ class _BuyNowScreenState extends State<BuyNowScreen> {
           );
           return;
         }
-        final validationError = _validateTransactionId(_transactionIdController.text);
+        final validationError = _transactionIdController.text.trim().isEmpty
+            ? null
+            : _validateTransactionId(_transactionIdController.text);
         if (validationError != null) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -256,14 +317,16 @@ class _BuyNowScreenState extends State<BuyNowScreen> {
     try {
       final XFile? image = await _imagePicker.pickImage(
         source: ImageSource.gallery,
-        maxWidth: 512,
-        maxHeight: 512,
-        imageQuality: 80,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 70,
       );
 
       if (image != null) {
+        final bytes = await image.readAsBytes();
+        if (!mounted) return;
         setState(() {
-          _screenshotImage = File(image.path);
+          _screenshotBytes = bytes;
           _isImageUploaded = true;
         });
         ScaffoldMessenger.of(context).showSnackBar(
@@ -286,7 +349,7 @@ class _BuyNowScreenState extends State<BuyNowScreen> {
 
   void _removeImage() {
     setState(() {
-      _screenshotImage = null;
+      _screenshotBytes = null;
       _isImageUploaded = false;
     });
   }
@@ -313,14 +376,14 @@ Address: ${_addressController.text.trim()}, ${_cityController.text.trim()}
 
 📦 *Order Details*
 Product: ${widget.product.name}
-Size: $_selectedSize
+Size: $_selectedSize${_selectedColor != null ? '\nColour: $_selectedColor' : ''}
 Quantity: $_quantity
 Subtotal: Rs. ${subtotal.toStringAsFixed(0)}
 Delivery: ${isDeliveryFree ? 'FREE' : 'Rs. 300'}
 Total: Rs. ${totalPrice.toStringAsFixed(0)}
 
 💳 *Payment Method*
-${_selectedPaymentMethod.toUpperCase()}
+${_currentMethod['name']}
 
 ${_transactionIdController.text.isNotEmpty ? 'Transaction ID: ${_transactionIdController.text.trim()}' : ''}
 
@@ -409,19 +472,61 @@ Thank you for shopping at K-TEX! 🙏
     }
   }
 
-  void _placeOrder() {
+  Future<void> _placeOrder() async {
+    if (_isPlacing) return;
     HapticFeedback.mediumImpact();
+    setState(() => _isPlacing = true);
 
-    final order = Order(
-      id: 'KTX-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
-      date: DateTime.now().toString().split(' ')[0],
-      items: 1,
-      total: totalPrice.toInt(),
-      status: 'Processing',
-      payment: _selectedPaymentMethod,
-      tracking: 'TRK-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}',
-      image: widget.product.imageUrl,
-    );
+    // Product page passes "<productId>-<size>|<colour>" and "Name (M, Black)";
+    // ApiService.createOrder turns that into the website's order format.
+    final payload = <String, dynamic>{
+      'items': [
+        {
+          'product_id': widget.product.id,
+          'name': widget.product.name,
+          'price': widget.product.price,
+          'quantity': _quantity,
+          'image_url': widget.product.imageUrl,
+          'size': _selectedSize,
+          if (_selectedColor != null) 'color': _selectedColor,
+        }
+      ],
+      'name': _nameController.text.trim(),
+      'email': _emailController.text.trim(),
+      'phone': _phoneController.text.trim(),
+      'address': _addressController.text.trim(),
+      'city': _cityController.text.trim(),
+      'zip': '',
+      'payment_method': _selectedPaymentMethod,
+      'transaction_id': _transactionIdController.text.trim(),
+      if (isOnlinePayment && _screenshotBytes != null)
+        'payment_screenshot': 'data:image/jpeg;base64,${base64Encode(_screenshotBytes!)}',
+    };
+
+    Order order;
+    try {
+      order = await ApiService.instance.createOrder(payload);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _isPlacing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not place order: ${e.message}'), backgroundColor: Colors.red),
+      );
+      return;
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isPlacing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Network error placing order. Please try again.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+    setState(() => _isPlacing = false);
 
     final orderModel = Provider.of<OrderModel>(context, listen: false);
     orderModel.addOrder(order);
@@ -755,7 +860,10 @@ Thank you for shopping at K-TEX! 🙏
                 Row(
                   children: [
                     const Text('Size: ', style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.outline)),
-                    Text(_selectedSize, style: TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w600, color: textColor)),
+                    Text(
+                      _selectedColor != null ? '$_selectedSize, $_selectedColor' : _selectedSize,
+                      style: TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w600, color: textColor),
+                    ),
                     const SizedBox(width: 16),
                     const Text('Qty: ', style: TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.outline)),
                     Text('$_quantity', style: TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w600, color: textColor)),
@@ -904,7 +1012,9 @@ Thank you for shopping at K-TEX! 🙏
                       top: BorderSide(color: isDark ? Colors.grey[700]! : Colors.grey[300]!),
                     ),
                   ),
-                  child: ListView.builder(
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: ListView.builder(
                     shrinkWrap: true,
                     itemCount: _cityAreas.length,
                     itemBuilder: (context, index) {
@@ -925,6 +1035,7 @@ Thank you for shopping at K-TEX! 🙏
                         },
                       );
                     },
+                  ),
                   ),
                 ),
             ],
@@ -1088,13 +1199,480 @@ Thank you for shopping at K-TEX! 🙏
   // PAYMENT METHOD, CONFIRM ORDER, AND OTHER METHODS
   // ============================================================
   Widget _buildPaymentMethod() {
-    // ... (your existing payment method code)
-    return Container();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textColor = Theme.of(context).colorScheme.onSurface;
+    final cardColor = Theme.of(context).colorScheme.surface;
+    final mutedColor = isDark ? Colors.white60 : AppColors.outline;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Payment Method',
+          style: TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: textColor,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Select your preferred payment method',
+          style: TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 13,
+            color: mutedColor,
+          ),
+        ),
+        const SizedBox(height: 16),
+        ..._paymentMethods.map((method) {
+          final isSelected = _selectedPaymentMethod == method['id'];
+          return GestureDetector(
+            onTap: () {
+              setState(() {
+                _selectedPaymentMethod = method['id'];
+                _showClaimCode = method['id'] == 'easypaisa' || method['id'] == 'jazzcash';
+                if (method['id'] == 'cod') _removeImage();
+              });
+            },
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: BoxDecoration(
+                color: isSelected ? AppColors.gold.withOpacity(0.1) : cardColor,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isSelected ? AppColors.gold : (isDark ? Colors.white.withOpacity(0.2) : AppColors.outlineVariant.withOpacity(0.3)),
+                  width: isSelected ? 2 : 1,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: isSelected ? AppColors.gold.withOpacity(0.2) : AppColors.gold.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(
+                      method['icon'],
+                      color: isSelected ? (method['color'] as Color) : mutedColor,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          method['name'],
+                          style: TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: isSelected ? textColor : mutedColor,
+                          ),
+                        ),
+                        Text(
+                          method['subtitle'] as String,
+                          style: const TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 11,
+                            color: AppColors.outline,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (isSelected)
+                    const Icon(
+                      Icons.check_circle,
+                      color: AppColors.goldDark,
+                      size: 20,
+                    ),
+                ],
+              ),
+            ),
+          );
+        }),
+        const SizedBox(height: 8),
+        _buildAccountDetails(textColor, cardColor, mutedColor),
+        if (isOnlinePayment) ...[
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.goldContainer,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: AppColors.gold.withOpacity(0.3),
+                width: 1,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.upload_file_outlined, color: AppColors.goldDark),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Upload Transaction Screenshot',
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: textColor,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Upload screenshot of your payment transaction',
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 12,
+                    color: mutedColor,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (_screenshotBytes != null) ...[
+                  Container(
+                    height: 120,
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: cardColor,
+                      borderRadius: BorderRadius.circular(10),
+                      image: DecorationImage(
+                        image: MemoryImage(_screenshotBytes!),
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    child: Align(
+                      alignment: Alignment.topRight,
+                      child: IconButton(
+                        onPressed: _removeImage,
+                        icon: const Icon(
+                          Icons.close,
+                          color: Colors.red,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ),
+                ] else ...[
+                  GestureDetector(
+                    onTap: _pickImage,
+                    child: Container(
+                      height: 100,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: cardColor,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isDark ? Colors.white.withOpacity(0.2) : AppColors.outlineVariant.withOpacity(0.3),
+                          width: 2,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(
+                            Icons.cloud_upload_outlined,
+                            size: 32,
+                            color: AppColors.outline,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Tap to upload screenshot',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 12,
+                              color: mutedColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                if (isOnlinePayment) ...[
+                  Container(
+                    decoration: BoxDecoration(
+                      color: cardColor,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: TextFormField(
+                      controller: _transactionIdController,
+                      onChanged: (_) => setState(() {}),
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 14,
+                        color: textColor,
+                      ),
+                      validator: _validateTransactionId,
+                      decoration: InputDecoration(
+                        hintText: 'Transaction ID (optional)',
+                        helperText: _selectedPaymentMethod == 'easypaisa'
+                            ? 'Format: EPXXXXXXXXXX or 10-12 digits'
+                            : _selectedPaymentMethod == 'jazzcash'
+                            ? 'Format: JCXXXXXXXXXX or 10-12 digits'
+                            : 'Format: BTXXXXXXXXXX or 8-16 digits',
+                        helperStyle: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 11,
+                          color: mutedColor,
+                        ),
+                        hintStyle: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 13,
+                          color: mutedColor.withOpacity(0.6),
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide.none,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        prefixIcon: const Icon(
+                          Icons.confirmation_number_outlined,
+                          color: AppColors.goldDark,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: cardColor,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: isDark ? [] : [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.04),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Column(
+            children: [
+              _buildPriceRow('Subtotal', 'Rs. ${subtotal.toStringAsFixed(0)}', textColor, mutedColor),
+              const SizedBox(height: 8),
+              _buildPriceRow(
+                'Delivery Fee',
+                isDeliveryFree ? 'FREE' : 'Rs. 300',
+                textColor,
+                mutedColor,
+                color: isDeliveryFree ? AppColors.goldDark : null,
+              ),
+              if (isDeliveryFree) ...[
+                const SizedBox(height: 4),
+                const Text(
+                  '🎉 Free delivery on orders above Rs. 5,000',
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 11,
+                    color: AppColors.goldDark,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+              const Divider(height: 24),
+              _buildPriceRow(
+                'Total',
+                'Rs. ${totalPrice.toStringAsFixed(0)}',
+                textColor,
+                mutedColor,
+                isBold: true,
+                isLarge: true,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Account details for the selected method, with a copy button.
+  Widget _buildAccountDetails(Color textColor, Color cardColor, Color mutedColor) {
+    final method = _currentMethod;
+    final lines = (method['details'] as List).cast<String>();
+    final copy = method['copy'] as String?;
+    final color = method['color'] as Color;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _selectedPaymentMethod == 'cod' ? 'Cash on Delivery' : 'Send payment to',
+                  style: TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w700, color: textColor),
+                ),
+                const SizedBox(height: 6),
+                ...lines.map((l) => Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Text(l, style: TextStyle(fontFamily: 'Inter', fontSize: 13, color: textColor)),
+                    )),
+                if (_selectedPaymentMethod != 'cod') ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Then upload the payment screenshot below.',
+                    style: TextStyle(fontFamily: 'Inter', fontSize: 11, color: mutedColor),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (copy != null)
+            IconButton(
+              tooltip: 'Copy',
+              icon: Icon(Icons.copy_rounded, color: color, size: 20),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: copy));
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Copied $copy'), duration: const Duration(seconds: 1)),
+                );
+              },
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _buildConfirmOrder() {
-    // ... (your existing confirm order code)
-    return Container();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textColor = Theme.of(context).colorScheme.onSurface;
+    final mutedColor = isDark ? Colors.white60 : AppColors.outline;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                AppColors.gold.withOpacity(0.15),
+                AppColors.goldContainer.withOpacity(0.5),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: AppColors.gold.withOpacity(0.2),
+              width: 1,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.check_circle_outline, color: AppColors.goldDark),
+                  SizedBox(width: 10),
+                  Text(
+                    'Order Summary',
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              _buildConfirmRow('Product', widget.product.name, textColor, mutedColor),
+              const SizedBox(height: 6),
+              _buildConfirmRow('Size', _selectedSize, textColor, mutedColor),
+              if (_selectedColor != null) ...[
+                const SizedBox(height: 6),
+                _buildConfirmRow('Colour', _selectedColor!, textColor, mutedColor),
+              ],
+              const SizedBox(height: 6),
+              _buildConfirmRow('Quantity', '$_quantity', textColor, mutedColor),
+              const SizedBox(height: 6),
+              _buildConfirmRow('Payment', _currentMethod['name'] as String, textColor, mutedColor),
+              const SizedBox(height: 6),
+              _buildConfirmRow('Delivery', isDeliveryFree ? 'Free' : 'Rs. 300', textColor, mutedColor),
+              const SizedBox(height: 6),
+              if (_transactionIdController.text.isNotEmpty)
+                _buildConfirmRow('Transaction ID', _transactionIdController.text, textColor, mutedColor),
+              const Divider(height: 20),
+              _buildConfirmRow(
+                'Total Amount',
+                'Rs. ${totalPrice.toStringAsFixed(0)}',
+                textColor,
+                mutedColor,
+                isBold: true,
+                isLarge: true,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: isDark ? [] : [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.04),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.gold.withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.info_outline, color: AppColors.goldDark),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'By placing this order, you agree to our Terms & Conditions',
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 12,
+                    color: mutedColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _buildPriceRow(String label, String value, Color textColor, Color mutedColor,
@@ -1194,7 +1772,7 @@ Thank you for shopping at K-TEX! 🙏
             Expanded(
               flex: _currentStep == 0 ? 1 : 2,
               child: ElevatedButton(
-                onPressed: _nextStep,
+                onPressed: _isPlacing ? null : _nextStep,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.gold,
                   foregroundColor: Colors.black,
@@ -1206,7 +1784,7 @@ Thank you for shopping at K-TEX! 🙏
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      _currentStep == 2 ? 'Place Order' : 'Continue',
+                      _isPlacing ? 'Placing order...' : (_currentStep == 2 ? 'Place Order' : 'Continue'),
                       style: const TextStyle(fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w700),
                     ),
                     if (_currentStep != 2) ...[

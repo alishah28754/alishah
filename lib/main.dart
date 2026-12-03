@@ -1,4 +1,4 @@
-// lib/main.dart
+import 'package:flutter/foundation.dart' show kIsWeb;// lib/main.dart
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -16,16 +16,13 @@ import 'package:ktex_home/models/order_model.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Load .env (API_URL, ENV, ...) — never crash the app if it is missing.
-  // In newer flutter_dotenv versions load() needs `mergeWith` semantics, so
-  // guard against environments where no .env file is bundled.
-  try {
-    await dotenv.load();
-  } catch (_) {}
-
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  // Load .env and start Firebase at the same time instead of one after the
+  // other. A missing .env never crashes the app.
+    await Future.wait([
+    dotenv.load().catchError((_) {}),
+    if (!kIsWeb)
+      Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform),
+  ]);
 
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(

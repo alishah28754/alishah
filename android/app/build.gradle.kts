@@ -1,3 +1,6 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // START: FlutterFire Configuration
@@ -5,6 +8,14 @@ plugins {
     // END: FlutterFire Configuration
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Upload key for Google Play (android/key.properties → C:/Users/PC/upload-keystore.jks).
+// key.properties is in .gitignore — never commit it or the .jks file.
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
 android {
@@ -20,7 +31,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.khm.ktex"
 
         // You can update the following values to match your application needs.
@@ -34,11 +44,21 @@ android {
         manifestPlaceholders["enableShaders"] = "false"
     }
 
+    signingConfigs {
+        create("release") {
+            // Fails the build with a clear error if key.properties is missing,
+            // instead of silently signing with the debug key (Play rejects that).
+            keyAlias = keystoreProperties["keyAlias"] as String
+            keyPassword = keystoreProperties["keyPassword"] as String
+            storeFile = file(keystoreProperties["storeFile"] as String)
+            storePassword = keystoreProperties["storePassword"] as String
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Signed with the Play upload key (SHA1 23:7B:CC:AA:...:7E:6E)
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }

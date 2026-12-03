@@ -1,56 +1,57 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 /// Per-environment configuration for the KTEX app.
 ///
-/// The backend API base URL is resolved in the following priority order:
-///   1. `--dart-define=API_URL=...` (compile-time, ideal for release builds)
-///   2. `API_URL` key in the `.env` file (loaded by flutter_dotenv at startup)
-///   3. a sensible default per [current] environment.
+/// The backend API base URL is resolved in this order:
+///   1. `--dart-define=API_URL=...` (compile-time)
+///   2. `API_URL` in the `.env` file (debug builds use any value; release
+///      builds only accept an https:// URL, so a leftover LAN IP like
+///      192.168.x.x can never make the Play Store build hang on startup)
+///   3. The live K-TEX API (same backend as https://www.ktexstore.com)
 class Environment {
   static const String development = 'development';
   static const String staging = 'staging';
   static const String production = 'production';
 
-  /// Resolved at compile time via `--dart-define=ENV=...` (defaults to dev).
+  /// Website backend (Express + MongoDB on Hostinger) — same data as ktexstore.com.
+  static const String liveApiUrl =
+      'https://blue-snail-546431.hostingersite.com/api';
+
   static const String current = String.fromEnvironment(
     'ENV',
-    defaultValue: development,
+    defaultValue: production,
   );
 
   static bool get isDevelopment => current == development;
   static bool get isStaging => current == staging;
   static bool get isProduction => current == production;
 
-  /// Explicit override supplied via `--dart-define=API_URL=...`.
   static const String _fromEnvironment = String.fromEnvironment('API_URL');
 
-  /// The backend API root URL (no trailing slash).
+  /// The backend API root URL (no trailing slash), e.g. https://api.ktexstore.com/api
   static String get apiBaseUrl {
-    final fromEnv = _fromEnvironment.trim();
-    if (fromEnv.isNotEmpty) return fromEnv;
+    final fromDefine = _fromEnvironment.trim();
+    if (fromDefine.isNotEmpty) return _strip(fromDefine);
 
     if (dotenv.isInitialized) {
-      final fromFile = dotenv.env['API_URL']?.trim() ?? '';
+      var fromFile = dotenv.env['API_URL']?.trim() ?? '';
       if (fromFile.isNotEmpty) {
-        // Allow `.env` to use bare host shorthand like "190.168.1.5:8000"
-        // and normalize it to a full http:// URL.
-        if (!fromFile.contains('://')) {
-          return 'http://$fromFile';
+        if (!fromFile.contains('://')) fromFile = 'http://$fromFile';
+        // Release builds: ignore non-https values (local dev servers).
+        if (!kReleaseMode || fromFile.startsWith('https://')) {
+          return _strip(fromFile);
         }
-        return fromFile;
       }
     }
 
-    switch (current) {
-      case staging:
-        return 'https://staging-api.ktex.com/api';
-      case production:
-        return 'https://api.ktex.com/api';
-      default:
-        // ✅ CHANGE THIS TO YOUR COMPUTER'S IP
-        // For Android emulator: http://10.0.2.2:8000/api
-        // For physical device: http://192.168.x.x:8000/api
-        return 'http://192.168.110.44:8000/api';
-    }
+    return liveApiUrl;
+  }
+
+  /// Removes trailing slashes and makes sure the URL ends with `/api`
+  /// (so both https://api.ktexstore.com and https://api.ktexstore.com/api work).
+  static String _strip(String url) {
+    final clean = url.replaceFirst(RegExp(r'/+$'), '');
+    return clean.endsWith('/api') ? clean : '$clean/api';
   }
 }

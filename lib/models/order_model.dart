@@ -144,7 +144,24 @@ class OrderModel extends ChangeNotifier {
   /// Returns null if the network fails so callers can fall back to local data.
   Future<Order?> trackViaApi(String orderNumber) async {
     try {
-      final order = await ApiService.instance.trackOrder(orderNumber);
+      var order = await ApiService.instance.trackOrder(orderNumber);
+      // Public tracking returns only status/dates — keep the item details
+      // we already have locally for this order.
+      final local = _orders.where((o) => o.id == order.id).toList();
+      if (local.isNotEmpty && order.orderItems.isEmpty) {
+        final l = local.first;
+        order = Order(
+          id: l.id,
+          date: l.date,
+          items: l.items,
+          total: l.total,
+          status: order.status,
+          payment: l.payment,
+          tracking: order.tracking.isNotEmpty ? order.tracking : l.tracking,
+          image: l.image,
+          orderItems: l.orderItems,
+        );
+      }
       _upsertOrder(order);
       return order;
     } catch (e) {

@@ -6,6 +6,7 @@ import 'package:ktex_home/models/cart_model.dart';
 import 'package:ktex_home/models/favourites_model.dart';
 import 'package:ktex_home/models/models.dart';
 import 'package:ktex_home/screens/buy_now_screen.dart';
+import 'package:ktex_home/services/api_service.dart';
 import 'package:ktex_home/widgets/widgets.dart';
 
 class ProductDetailPage extends StatefulWidget {
@@ -21,16 +22,98 @@ class ProductDetailPage extends StatefulWidget {
 }
 
 class _ProductDetailPageState extends State<ProductDetailPage> {
-  String _selectedSize = 'S';
+  String _selectedSize = ''; // customer must pick one
+  String? _selectedColor;
   int _quantity = 1;
   bool _isFavourite = false;
 
-  final List<String> _availableSizes = ['S', 'M', 'L', 'XL', 'XXL'];
+  // Filled from the website backend (GET /api/products/:id).
+  // Fallback list is used until it loads, or if the product has no sizes.
+  List<String> _availableSizes = ['S', 'M', 'L', 'XL', 'XXL'];
+  Set<String> _soldOutSizes = {};
+  List<_ColorOption> _colors = [];
 
   @override
   void initState() {
     super.initState();
+    _applyVariants(widget.product.metadata);
+    _loadVariants();
   }
+
+  /// Fetch real sizes / colours for this product from the website backend.
+  Future<void> _loadVariants() async {
+    try {
+      final data = await ApiService.instance.get('/products/${widget.product.id}');
+      if (!mounted || data is! Map<String, dynamic>) return;
+      setState(() => _applyVariants(data));
+    } catch (_) {
+      // Keep the fallback sizes if the request fails.
+    }
+  }
+
+  void _applyVariants(Map<String, dynamic>? data) {
+    if (data == null) return;
+    final sizes = data['sizes'];
+    if (sizes is List && sizes.isNotEmpty) {
+      final names = <String>[];
+      final soldOut = <String>{};
+      for (final s in sizes) {
+        final name = (s is Map ? s['size'] : s)?.toString() ?? '';
+        if (name.isEmpty || names.contains(name)) continue;
+        names.add(name);
+        final stock = s is Map ? s['stock'] : null;
+        if (stock is num && stock <= 0) soldOut.add(name);
+      }
+      if (names.isNotEmpty) {
+        _availableSizes = names;
+        _soldOutSizes = soldOut;
+        if (!_availableSizes.contains(_selectedSize)) _selectedSize = '';
+      }
+    }
+    final colors = data['colors'];
+    if (colors is List && colors.isNotEmpty) {
+      _colors = colors
+          .whereType<Map>()
+          .map((c) => _ColorOption(
+                (c['name'] ?? '').toString(),
+                _parseHex((c['hexCode'] ?? c['hex'] ?? '').toString()),
+              ))
+          .where((c) => c.name.isNotEmpty)
+          .toList();
+      if (_colors.length == 1) _selectedColor = _colors.first.name;
+    }
+  }
+
+  static Color? _parseHex(String hex) {
+    var h = hex.replaceAll('#', '').trim();
+    if (h.length == 6) h = 'FF$h';
+    final v = int.tryParse(h, radix: 16);
+    return v == null ? null : Color(v);
+  }
+
+  /// Returns an error message if size/colour still need choosing.
+  String? _variantError() {
+    if (_availableSizes.isNotEmpty && _selectedSize.isEmpty) {
+      return 'Please select a size';
+    }
+    if (_colors.isNotEmpty && _selectedColor == null) {
+      return 'Please select a colour';
+    }
+    return null;
+  }
+
+  String get _variantLabel => [
+        if (_selectedSize.isNotEmpty) _selectedSize.toUpperCase(),
+        if (_selectedColor != null) _selectedColor!,
+      ].join(', ');
+
+  /// Cart line id: "<productId>-<size>|<colour>" — read by ApiService.createOrder.
+  String get _cartLineId =>
+      '${widget.product.id}-$_selectedSize${_selectedColor != null ? '|$_selectedColor' : ''}';
+
+  String get _cartLineName => _variantLabel.isEmpty
+      ? widget.product.name
+      : '${widget.product.name} ($_variantLabel)';
 
   @override
   void didChangeDependencies() {
@@ -388,19 +471,30 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   }
 
   void _navigateToBuyNow() {
-    final cart = CartScope.of(context);
-    for (int i = 0; i < _quantity; i++) {
-      cart.addItem(
-        id: '${widget.product.id}-$_selectedSize',
-        name: '${widget.product.name} (${_selectedSize.toUpperCase()})',
-        imageUrl: widget.product.imageUrl,
-        price: widget.product.price,
-      );
+    final error = _variantError();
+    if (error != null) {
+      _showSnack(error);
+      return;
     }
-
+    // Buy Now skips the cart: the chosen size/colour travel in the id and name.
+    final p = widget.product;
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => BuyNowScreen(product: widget.product),
+        builder: (_) => BuyNowScreen(
+          product: Product(
+            id: _cartLineId,
+            name: _cartLineName,
+            imageUrl: p.imageUrl,
+            price: p.price,
+            originalPrice: p.originalPrice,
+            discountPercent: p.discountPercent,
+            stock: p.stock,
+            isPremium: p.isPremium,
+            category: p.category,
+            metadata: p.metadata,
+          ),
+          initialQuantity: _quantity,
+        ),
       ),
     );
   }
@@ -579,7 +673,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
-                                    _selectedSize,
+                                    _selectedSize.isEmpty ? 'Select' : _selectedSize,
                                     style: TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w700,
@@ -612,6 +706,24 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                               // Size Chips
                               _buildSizeSelector(textColor, cardColor, isDark),
                               const SizedBox(height: 20),
+
+                              // Colour swatches (from the website's product colours)
+                              if (_colors.isNotEmpty) ...[
+                                Text(
+                                  _selectedColor == null
+                                      ? 'Colour: Select'
+                                      : 'Colour: $_selectedColor',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    fontFamily: kFont,
+                                    color: textColor,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                _buildColorSelector(textColor, cardColor, isDark),
+                                const SizedBox(height: 20),
+                              ],
 
                               // Quantity
                               Row(
@@ -934,8 +1046,13 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       runSpacing: 10,
       children: _availableSizes.map((size) {
         final isSelected = _selectedSize == size;
+        final soldOut = _soldOutSizes.contains(size);
         return GestureDetector(
           onTap: () {
+            if (soldOut) {
+              _showSnack('Size $size is sold out');
+              return;
+            }
             HapticFeedback.selectionClick();
             setState(() {
               _selectedSize = size;
@@ -971,6 +1088,59 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   color: isSelected ? (isDark ? Colors.black : Colors.white) : textColor,
                 ),
               ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildColorSelector(Color textColor, Color cardColor, bool isDark) {
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: _colors.map((c) {
+        final isSelected = _selectedColor == c.name;
+        return GestureDetector(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            setState(() => _selectedColor = c.name);
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: cardColor,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: isSelected
+                    ? textColor
+                    : (isDark ? Colors.white.withOpacity(0.2) : AppColors.outlineVariant),
+                width: isSelected ? 2 : 1,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 18,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: c.color ?? Colors.grey,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.black12),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  c.name,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    fontFamily: kFont,
+                    color: textColor,
+                  ),
+                ),
+              ],
             ),
           ),
         );
@@ -1038,16 +1208,21 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
           flex: 1,
           child: ElevatedButton(
             onPressed: () {
+              final error = _variantError();
+              if (error != null) {
+                _showSnack(error);
+                return;
+              }
               HapticFeedback.mediumImpact();
               for (int i = 0; i < _quantity; i++) {
                 cart.addItem(
-                  id: '${widget.product.id}-$_selectedSize',
-                  name: '${widget.product.name} (${_selectedSize.toUpperCase()})',
+                  id: _cartLineId,
+                  name: _cartLineName,
                   imageUrl: widget.product.imageUrl,
                   price: widget.product.price,
                 );
               }
-              _showSnack('${widget.product.name} (${_selectedSize}) added to cart');
+              _showSnack('$_cartLineName added to cart');
               Navigator.of(context).pop();
             },
             style: ElevatedButton.styleFrom(
@@ -1358,4 +1533,11 @@ class _QuantityButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A colour option shown on the product page.
+class _ColorOption {
+  final String name;
+  final Color? color;
+  const _ColorOption(this.name, this.color);
 }

@@ -126,7 +126,9 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
         }
       }
 
-      Position position = await Geolocator.getCurrentPosition();
+     Position position = await Geolocator.getCurrentPosition(
+  desiredAccuracy: LocationAccuracy.low,
+);
       setState(() {
         _selectedLocation = LatLng(position.latitude, position.longitude);
         _isLoading = false;
