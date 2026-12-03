@@ -136,7 +136,7 @@ ${_trackingNumber != null ? 'Tracking: $_trackingNumber' : ''}
 Thank you for shopping at K-TEX! 
 ''';
 
-    final String phoneNumber = '923269873271';
+    final String phoneNumber = '923333150067';
     final String url = 'https://wa.me/$phoneNumber?text=${Uri.encodeComponent(message)}';
 
     try {
