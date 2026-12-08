@@ -52,7 +52,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
   // SEND MESSAGE TO WHATSAPP
   // ============================================================
   Future<void> _sendToWhatsApp(String message) async {
-    final String phoneNumber = '923269873271';
+    final String phoneNumber = '923333150067';
     final String encodedMessage = Uri.encodeComponent(message);
 
     // Try WhatsApp app first (deep link scheme)
@@ -149,7 +149,7 @@ Sent from K-TEX App
   // MAKE PHONE CALL
   // ============================================================
   Future<void> _makeCall() async {
-    const String phoneNumber = '+923269873271';
+    const String phoneNumber = '+923333150067';
     final Uri uri = Uri.parse('tel:$phoneNumber');
     try {
       if (await canLaunchUrl(uri)) {

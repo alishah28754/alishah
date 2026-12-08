@@ -330,7 +330,7 @@ ${isDeliveryFree ? '🎉 Free Delivery Applied!' : ''}
 Thank you for shopping at K-TEX! 🙏
 ''';
 
-    final String phoneNumber = '923269873271';
+    final String phoneNumber = '923333150067';
     final String encodedMessage = Uri.encodeComponent(message);
 
     bool whatsAppOpened = false;

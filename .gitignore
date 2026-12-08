@@ -49,3 +49,6 @@ app.*.map.json
 # Flutter/Android build files
 build/
 ktexUI/build/
+
+lib_backup/
+web_error.txt

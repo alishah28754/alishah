@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- REQUIRED on Android 11+ (API 30+) so canLaunchUrl() can detect
          WhatsApp, browsers, email apps, and the dialer. Without this
@@ -24,9 +25,19 @@
     </queries>
 
     <uses-permission android:name="android.permission.INTERNET"/>
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
+    <!-- Approximate location only, for "Use my location" on the checkout map.
+         Precise location is not needed: the user drags the pin to the exact address.
+         tools:node="remove" also strips FINE_LOCATION if any plugin (e.g. geolocator) adds it,
+         so no Play Console precise-location declaration is required. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
+        tools:node="remove" />
+
+    <!-- Make sure no library adds the Advertising ID permission
+         (Play Console Advertising ID declaration is "No"). -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID"
+        tools:node="remove" />
 
     <application
         android:label="KTEX"
