@@ -128,6 +128,7 @@ class Product {
       if (json['metadata'] is Map) ...Map<String, dynamic>.from(json['metadata']),
       if (json['slug'] != null) 'slug': json['slug'],
       if (json['pageType'] != null) 'pageType': json['pageType'],
+      if (json['subCategory'] != null) 'subCategory': json['subCategory'],
       if (json['sku'] != null) 'sku': json['sku'],
       if (colors is List) 'colors': colors,
       if (json['sizes'] is List) 'sizes': json['sizes'],

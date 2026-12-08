@@ -91,9 +91,25 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     return v == null ? null : Color(v);
   }
 
+  /// Unstitched fabric (suit ka kapra): size ki zaroorat nahi. Size buttons dikhte hain
+  /// magar select nahi hote, aur order mein size "Unstitched" jata hai (website jaisa).
+  bool get _isUnstitched {
+    final m = widget.product.metadata ?? const {};
+    final text = [
+      widget.product.name,
+      widget.product.category,
+      m['slug'],
+      m['subCategory'],
+    ].where((e) => e != null).join(' ');
+    return RegExp(r'un[\s-]*stit?ch', caseSensitive: false).hasMatch(text);
+  }
+
+  /// Size that goes into the cart / order.
+  String get _orderSize => _isUnstitched ? 'Unstitched' : _selectedSize;
+
   /// Returns an error message if size/colour still need choosing.
   String? _variantError() {
-    if (_availableSizes.isNotEmpty && _selectedSize.isEmpty) {
+    if (!_isUnstitched && _availableSizes.isNotEmpty && _selectedSize.isEmpty) {
       return 'Please select a size';
     }
     if (_colors.isNotEmpty && _selectedColor == null) {
@@ -103,13 +119,13 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   }
 
   String get _variantLabel => [
-        if (_selectedSize.isNotEmpty) _selectedSize.toUpperCase(),
+        if (_isUnstitched) _orderSize else if (_selectedSize.isNotEmpty) _selectedSize.toUpperCase(),
         if (_selectedColor != null) _selectedColor!,
       ].join(', ');
 
   /// Cart line id: "<productId>-<size>|<colour>" — read by ApiService.createOrder.
   String get _cartLineId =>
-      '${widget.product.id}-$_selectedSize${_selectedColor != null ? '|$_selectedColor' : ''}';
+      '${widget.product.id}-$_orderSize${_selectedColor != null ? '|$_selectedColor' : ''}';
 
   String get _cartLineName => _variantLabel.isEmpty
       ? widget.product.name
@@ -673,7 +689,9 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
-                                    _selectedSize.isEmpty ? 'Select' : _selectedSize,
+                                    _isUnstitched
+                                        ? 'Unstitched (no size needed)'
+                                        : (_selectedSize.isEmpty ? 'Select' : _selectedSize),
                                     style: TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w700,
@@ -1045,6 +1063,34 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       spacing: 12,
       runSpacing: 10,
       children: _availableSizes.map((size) {
+        // Unstitched: buttons sirf dikhane ke liye, tap nahi hote, koi selected nahi
+        if (_isUnstitched) {
+          return Opacity(
+            opacity: 0.45,
+            child: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: cardColor,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isDark ? Colors.white.withOpacity(0.2) : AppColors.outlineVariant,
+                ),
+              ),
+              child: Center(
+                child: Text(
+                  size,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    fontFamily: kFont,
+                    color: textColor,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
         final isSelected = _selectedSize == size;
         final soldOut = _soldOutSizes.contains(size);
         return GestureDetector(
