@@ -384,6 +384,10 @@ class _HomePageState extends State<HomePage> with AutomaticKeepAliveClientMixin 
     );
   }
 
+  /// Biggest real discount in the Flash Sale list (0 if none).
+  int get _maxFlashDiscount => _flashSale.fold<int>(
+      0, (m, p) => (p.discountPercent ?? 0) > m ? (p.discountPercent ?? 0) : m);
+
   void _navigateToCategory(String categoryName, List<Product> products, IconData icon) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -394,6 +398,57 @@ class _HomePageState extends State<HomePage> with AutomaticKeepAliveClientMixin 
         ),
       ),
     );
+  }
+
+  /// Opens a backend collection banner (admin panel → Collections):
+  /// products from its linked categories, else products whose name/category
+  /// matches the collection name (same idea as the website's collection page).
+  bool _openingCollection = false;
+
+  Future<void> _openCollection(BannerSlide b) async {
+    if (_openingCollection) return;
+    _openingCollection = true;
+    final title = b.title.replaceAll('\n', ' ').trim();
+    final api = ApiService.instance;
+    final found = <String, Product>{};
+    try {
+      String norm(String v) => v.toLowerCase().replaceAll(RegExp(r'[\s_-]'), '');
+      for (final cat in b.categories) {
+        try {
+          final key = norm(cat);
+          for (final p in await api.fetchProducts(category: cat, limit: 100)) {
+            // Double-check, in case the server ignores the category filter.
+            if (norm('${p.category ?? ''} ${p.name}').contains(key)) found[p.id] = p;
+          }
+        } catch (_) {}
+      }
+      if (found.isEmpty) {
+        const skip = {'collection', 'collections', 'edition', 'the'};
+        final words = title
+            .toLowerCase()
+            .split(RegExp(r'[^a-z0-9]+'))
+            .where((w) => w.length > 2 && !skip.contains(w))
+            .toList();
+        final cats = b.categories.map((c) => c.toLowerCase()).toList();
+        final all = await api.fetchProducts(limit: 100);
+        for (final p in all) {
+          final text = '${p.name} ${p.category ?? ''}'.toLowerCase();
+          if (words.any(text.contains) || cats.any(text.contains)) {
+            found[p.id] = p;
+          }
+        }
+      }
+      if (!mounted) return;
+      if (found.isEmpty) {
+        _showSnack('$title mein abhi koi product nahi hai.');
+        return;
+      }
+      _navigateToCategory(title, found.values.toList(), Icons.collections_bookmark_rounded);
+    } catch (_) {
+      if (mounted) _showSnack('Collection load nahi hui. Dobara koshish karein.');
+    } finally {
+      _openingCollection = false;
+    }
   }
 
   void _navigateToBuyNow(Product product) {
@@ -784,7 +839,7 @@ class _HomePageState extends State<HomePage> with AutomaticKeepAliveClientMixin 
                                 } else if (category == 'Best Sellers') {
                                   _navigateToCategory('Best Sellers', _bestSellers, Icons.trending_up_rounded);
                                 } else {
-                                  _showSnack('Opening ${b.title.replaceAll('\n', ' ')}...');
+                                  _openCollection(b);
                                 }
                               },
                               child: Container(
@@ -1157,7 +1212,7 @@ class _HomePageState extends State<HomePage> with AutomaticKeepAliveClientMixin 
             ),
           ),
           const SizedBox(width: 10),
-          const _FlashSaleCountdown(),
+          if (_maxFlashDiscount > 0) _FlashSaleBadge(percent: _maxFlashDiscount),
           const Spacer(),
           GestureDetector(
             onTap: () {
@@ -1879,46 +1934,23 @@ class _SectionDivider extends StatelessWidget {
 }
 
 // ============================================================
-// FLASH SALE COUNTDOWN
+// FLASH SALE BADGE
 // ============================================================
-class _FlashSaleCountdown extends StatefulWidget {
-  const _FlashSaleCountdown();
-
-  @override
-  State<_FlashSaleCountdown> createState() => _FlashSaleCountdownState();
-}
-
-class _FlashSaleCountdownState extends State<_FlashSaleCountdown> {
-  Duration _timeLeft = const Duration(hours: 2, minutes: 14, seconds: 59);
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      if (_timeLeft.inSeconds <= 0) { _timer?.cancel(); return; }
-      setState(() => _timeLeft -= const Duration(seconds: 1));
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  String _two(int n) => n.toString().padLeft(2, '0');
+// Shows the real biggest discount from the backend instead of a made-up
+// countdown (a fixed timer that restarted on every launch misleads buyers
+// and can break Google Play's deceptive-behaviour policy).
+// If the backend later gets a real sale end time, a countdown to that
+// time can come back here.
+class _FlashSaleBadge extends StatelessWidget {
+  final int percent;
+  const _FlashSaleBadge({required this.percent});
 
   @override
   Widget build(BuildContext context) {
-    final h = _two(_timeLeft.inHours);
-    final m = _two(_timeLeft.inMinutes.remainder(60));
-    final s = _two(_timeLeft.inSeconds.remainder(60));
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(6)),
-      child: Text('$h : $m : $s', style: const TextStyle(color: AppColors.onPrimary, fontSize: 12, fontWeight: FontWeight.w600, fontFamily: kFont)),
+      child: Text('Up to $percent% OFF', style: const TextStyle(color: AppColors.onPrimary, fontSize: 12, fontWeight: FontWeight.w600, fontFamily: kFont)),
     );
   }
 }

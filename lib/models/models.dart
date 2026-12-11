@@ -25,6 +25,8 @@ class BannerSlide {
   final String subtitle;
   final String imageUrl;
   final String? category; // Optional: links banner CTA to a category page
+  /// Category names linked to this collection in the admin panel.
+  final List<String> categories;
 
   const BannerSlide({
     required this.id,
@@ -32,6 +34,7 @@ class BannerSlide {
     required this.subtitle,
     required this.imageUrl,
     this.category,
+    this.categories = const [],
   });
 
   /// Accepts both the old format (id / image_url) and K-TEX collections
@@ -43,6 +46,10 @@ class BannerSlide {
       subtitle: (json['subtitle'] ?? json['description'] ?? '').toString(),
       imageUrl: (json['image_url'] ?? json['image'] ?? '').toString(),
       category: (json['category'] ?? json['name'])?.toString(),
+      categories: (json['categories'] is List ? json['categories'] as List : const [])
+          .map((c) => (c is Map ? c['name'] : c)?.toString().trim() ?? '')
+          .where((n) => n.isNotEmpty)
+          .toList(),
     );
   }
 
@@ -53,6 +60,7 @@ class BannerSlide {
       'subtitle': subtitle,
       'image_url': imageUrl,
       'category': category,
+      'categories': categories,
     };
   }
 }
