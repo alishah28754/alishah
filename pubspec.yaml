@@ -5,7 +5,7 @@ publish_to: 'none'
 # Version format: <version name>+<version code>
 # Version code (the number after +) must be HIGHER than the last upload on Play Console.
 # Next updates: 1.0.3+22, 1.0.4+23, 1.0.5+24 ...
-version: 1.0.4+25
+version: 1.0.4+26
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
