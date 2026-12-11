@@ -33,22 +33,105 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   Set<String> _soldOutSizes = {};
   List<_ColorOption> _colors = [];
 
+  // Full product from GET /api/products/:id (description, care, pieces, FAQs…
+  // edited in the website admin) and store-wide defaults from GET /api/settings.
+  // Both stay null if the request fails; the page then shows built-in defaults.
+  Map<String, dynamic>? _details;
+  Map<String, dynamic>? _settings;
+
   @override
   void initState() {
     super.initState();
     _applyVariants(widget.product.metadata);
     _loadVariants();
+    _loadSettings();
   }
 
-  /// Fetch real sizes / colours for this product from the website backend.
+  /// Fetch real sizes / colours and page content for this product.
   Future<void> _loadVariants() async {
     try {
       final data = await ApiService.instance.get('/products/${widget.product.id}');
       if (!mounted || data is! Map<String, dynamic>) return;
-      setState(() => _applyVariants(data));
+      setState(() {
+        _details = data;
+        _applyVariants(data);
+      });
     } catch (_) {
       // Keep the fallback sizes if the request fails.
     }
+  }
+
+  Future<void> _loadSettings() async {
+    try {
+      final data = await ApiService.instance.get('/settings');
+      if (!mounted || data is! Map<String, dynamic>) return;
+      setState(() => _settings = data);
+    } catch (_) {
+      // Built-in defaults are used.
+    }
+  }
+
+  // ── Admin content helpers ──────────────────────────────────────────────
+  static String _str(dynamic v) => v == null ? '' : v.toString().trim();
+
+  static List<Map<String, dynamic>> _maps(dynamic v) => v is List
+      ? v.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList()
+      : <Map<String, dynamic>>[];
+
+  static List<String> _strings(dynamic v) => v is List
+      ? v.map(_str).where((e) => e.isNotEmpty).toList()
+      : <String>[];
+
+  /// Product's own Shipping/Returns text, or null to use the store default.
+  static String? _ownText(dynamic o) {
+    if (o is Map && o['useDefault'] == false && _str(o['text']).isNotEmpty) {
+      return _str(o['text']);
+    }
+    return null;
+  }
+
+  static const String _defaultDescription =
+      'Crafted from premium-quality fabric for unmatched comfort and breathability. Featuring a tailored fit and signature reinforced stitching for lasting durability.';
+
+  String get _description {
+    final d = _str(_details?['description']);
+    if (d.isEmpty || d == 'Product description') return _defaultDescription;
+    return d;
+  }
+
+  // Same defaults as the website (src/lib/storeDefaults.js).
+  static const List<Map<String, String>> _defaultCare = [
+    {'title': 'Machine Wash', 'text': 'Cold wash with similar colors'},
+    {'title': 'Detergent', 'text': 'Mild detergent, avoid bleach'},
+    {'title': 'Drying', 'text': 'Tumble dry low or air dry'},
+    {'title': 'Ironing', 'text': 'Medium heat, avoid prints'},
+    {'title': 'Do Not', 'text': 'Dry clean or use fabric softener'},
+    {'title': 'Storage', 'text': 'Fold neatly, avoid wire hangers'},
+  ];
+  static const String _defaultShipping =
+      'FREE delivery on orders above Rs. 10,000. Below that, delivery is Rs. 300. Dispatched within 24–48h, delivered in 2–4 working days.';
+  static const String _defaultReturnsTitle = '7-Day Easy Exchange Policy';
+  static const String _defaultReturnsText =
+      '7-Day Easy Exchange — size or colour exchange on unused items with tags within 7 days. Cash refunds are not offered.';
+  static const List<String> _defaultReturnsPoints = [
+    'Exchange request must be initiated within 7 days of delivery',
+    'Items must be unused, unwashed, and have original tags attached',
+    'Exchange is valid for size or colour changes only',
+    'Customer pays delivery charges for exchange shipment',
+    'Cash refunds are not offered',
+  ];
+  static const List<Map<String, String>> _defaultFaqs = [
+    {'q': 'Can I exchange my order?', 'a': 'Yes! Exchanges are accepted for size or color changes within 7 days of delivery. Item must be unused with original tags. Customer pays delivery charges for exchange. Cash refunds are not offered.'},
+    {'q': 'How long does delivery take?', 'a': 'Orders are processed within 24 hours. Delivery takes 1-2 days within Rawalpindi/Islamabad, 2-4 days to major cities, and 4-7 days to remote areas.'},
+    {'q': 'Is Cash on Delivery available?', 'a': 'Yes, COD is available nationwide. COD delivery is Rs. 300, and FREE on orders above Rs. 10,000.'},
+  ];
+
+  List<Map<String, dynamic>> get _careTiles {
+    final own = _maps(_details?['care']).where((c) => _str(c['title']).isNotEmpty).toList();
+    if (own.isNotEmpty) return own;
+    final store = _maps(_settings?['care']).where((c) => _str(c['title']).isNotEmpty).toList();
+    if (store.isNotEmpty) return store;
+    return _defaultCare.map((c) => Map<String, dynamic>.from(c)).toList();
   }
 
   void _applyVariants(Map<String, dynamic>? data) {
@@ -638,39 +721,13 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
 
                               // Description
                               Text(
-                                'Crafted from premium-quality fabric for unmatched comfort and breathability. Featuring a tailored fit and signature reinforced stitching for lasting durability.',
+                                _description,
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontFamily: kFont,
                                   color: mutedColor,
                                   height: 1.6,
                                 ),
-                              ),
-
-                              const SizedBox(height: 16),
-
-                              // Color
-                              Row(
-                                children: [
-                                  Text(
-                                    'COLOR:',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      fontFamily: kFont,
-                                      color: textColor,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'white',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontFamily: kFont,
-                                      color: mutedColor,
-                                    ),
-                                  ),
-                                ],
                               ),
 
                               const SizedBox(height: 16),
@@ -857,6 +914,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
 
                               // Care Instructions Section
                               _buildCareInstructions(textColor, cardColor, mutedColor, isDark),
+                              const SizedBox(height: 20),
+
+                              // Custom sections, Shipping, Returns, FAQs
+                              _buildMoreInfo(textColor, cardColor, mutedColor, isDark),
                               const SizedBox(height: 30),
                             ],
                           ),
@@ -1324,10 +1385,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     );
   }
 
-  Widget _buildProductDetails(Color textColor, Color cardColor, Color mutedColor, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
+  BoxDecoration _cardDecoration(Color cardColor, bool isDark) => BoxDecoration(
         color: cardColor,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: isDark ? Colors.white.withOpacity(0.1) : AppColors.outlineVariant.withOpacity(0.2)),
@@ -1338,24 +1396,85 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
             offset: const Offset(0, 2),
           ),
         ],
-      ),
+      );
+
+  Widget _cardTitle(String text, Color textColor) => Text(
+        text,
+        style: TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+          fontFamily: kFont,
+          color: textColor,
+        ),
+      );
+
+  Widget _buildProductDetails(Color textColor, Color cardColor, Color mutedColor, bool isDark) {
+    final fabric = _str(_details?['fabric']);
+    final highlights = _strings(_details?['highlights']);
+    final sku = _str(_details?['sku'] ?? widget.product.metadata?['sku']);
+    final pieces = _maps(_details?['pieces'])
+        .where((p) => _str(p['label']).isNotEmpty && _maps(p['items']).isNotEmpty)
+        .toList();
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: _cardDecoration(cardColor, isDark),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Product Details',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              fontFamily: kFont,
-              color: textColor,
-            ),
-          ),
+          // Unstitched suit: what comes in the box
+          if (pieces.isNotEmpty) ...[
+            _cardTitle("What's in the suit", textColor),
+            const SizedBox(height: 12),
+            for (final piece in pieces) ...[
+              Text(
+                _str(piece['label']),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, fontFamily: kFont, color: textColor),
+              ),
+              const SizedBox(height: 4),
+              for (final item in _maps(piece['items']))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _str(item['note']).isEmpty
+                              ? _str(item['name'])
+                              : '${_str(item['name'])} (${_str(item['note'])})',
+                          style: TextStyle(fontSize: 13, fontFamily: kFont, color: mutedColor, height: 1.4),
+                        ),
+                      ),
+                      if (item['length'] != null) ...[
+                        const SizedBox(width: 12),
+                        Text(
+                          '${_str(item['length'])} ${_str(item['unit']).isEmpty ? 'M' : _str(item['unit'])}',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, fontFamily: kFont, color: textColor),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 10),
+            ],
+            const SizedBox(height: 6),
+          ],
+          _cardTitle('Product Details', textColor),
           const SizedBox(height: 12),
-          _buildDetailItem('• Classic Piqué knit texture for premium feel and breathability', mutedColor),
-          _buildDetailItem('• Two-button placket with pearlized buttons', mutedColor),
-          _buildDetailItem('• Reinforced stitching for lasting durability', mutedColor),
-          _buildDetailItem('• SKU: KTEX-1785751638897-I1YAD', mutedColor),
+          if (fabric.isNotEmpty) _buildDetailItem('• Fabric: $fabric', mutedColor),
+          for (final h in highlights) _buildDetailItem('• $h', mutedColor),
+          if (fabric.isEmpty && highlights.isEmpty)
+            _buildDetailItem('• Premium quality fabric with reinforced stitching', mutedColor),
+          if (sku.isNotEmpty) _buildDetailItem('• SKU: $sku', mutedColor),
+          if (_str(_details?['disclaimer']).isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              _str(_details?['disclaimer']),
+              style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, fontFamily: kFont, color: mutedColor, height: 1.5),
+            ),
+          ],
         ],
       ),
     );
@@ -1377,178 +1496,169 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   }
 
   Widget _buildCareInstructions(Color textColor, Color cardColor, Color mutedColor, bool isDark) {
+    final tiles = _careTiles;
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: isDark ? Colors.white.withOpacity(0.1) : AppColors.outlineVariant.withOpacity(0.2)),
-        boxShadow: isDark ? [] : [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+      decoration: _cardDecoration(cardColor, isDark),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Care Instructions',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              fontFamily: kFont,
-              color: textColor,
-            ),
-          ),
+          _cardTitle('Care Instructions', textColor),
           const SizedBox(height: 12),
-
-          // Table Header
-          Row(
-            children: [
-              Expanded(
-                flex: 1,
-                child: _buildCareHeader('Machine Wash'),
-              ),
-              Expanded(
-                flex: 1,
-                child: _buildCareHeader('Detergent'),
-              ),
-              Expanded(
-                flex: 1,
-                child: _buildCareHeader('Drying'),
-              ),
-              Expanded(
-                flex: 1,
-                child: _buildCareHeader('Ironing'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-
-          // Row 1
-          Row(
-            children: [
-              Expanded(
-                flex: 1,
-                child: _buildCareItem('Cold wash with\nsimilar colors', mutedColor),
-              ),
-              Expanded(
-                flex: 1,
-                child: _buildCareItem('Mild detergent,\navoid bleach', mutedColor),
-              ),
-              Expanded(
-                flex: 1,
-                child: _buildCareItem('Tumble dry low\nor air dry', mutedColor),
-              ),
-              Expanded(
-                flex: 1,
-                child: _buildCareItem('Medium heat,\navoid prints', mutedColor),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 12),
-
-          // Do Not & Storage
-          Row(
-            children: [
-              Expanded(
-                flex: 1,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Do Not',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        fontFamily: kFont,
-                        color: AppColors.saleRed,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const gap = 8.0;
+              final tileWidth = (constraints.maxWidth - gap) / 2;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (final c in tiles)
+                    Container(
+                      width: tileWidth,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.gold.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _str(c['title']),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              fontFamily: kFont,
+                              color: _str(c['title']) == 'Do Not' ? AppColors.saleRed : AppColors.goldDark,
+                            ),
+                          ),
+                          if (_str(c['text']).isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              _str(c['text']),
+                              style: TextStyle(fontSize: 12, fontFamily: kFont, color: mutedColor, height: 1.4),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Dry clean or use\nfabric softener',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontFamily: kFont,
-                        color: mutedColor,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                flex: 1,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Storage',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        fontFamily: kFont,
-                        color: textColor,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Fold neatly, avoid\nwire hangers',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontFamily: kFont,
-                        color: mutedColor,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Expanded(flex: 2, child: SizedBox()),
-            ],
+                ],
+              );
+            },
           ),
         ],
       ),
     );
   }
 
-  Widget _buildCareHeader(String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      decoration: BoxDecoration(
-        color: AppColors.gold.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: const TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          fontFamily: kFont,
-          color: AppColors.goldDark,
-        ),
-      ),
-    );
-  }
+  /// Admin's custom sections, then Shipping, Returns and FAQs as expandable rows.
+  Widget _buildMoreInfo(Color textColor, Color cardColor, Color mutedColor, bool isDark) {
+    final bodyStyle = TextStyle(fontSize: 13, fontFamily: kFont, color: mutedColor, height: 1.6);
+    final custom = _maps(_details?['customSections'])
+        .where((s) => _str(s['title']).isNotEmpty && _str(s['body']).isNotEmpty)
+        .toList();
 
-  Widget _buildCareItem(String text, Color mutedColor) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          fontSize: 11,
-          fontFamily: kFont,
-          color: mutedColor,
-          height: 1.3,
-        ),
+    final shipping = _ownText(_details?['shipping']) ??
+        (_str(_settings?['shippingText']).isNotEmpty ? _str(_settings?['shippingText']) : _defaultShipping);
+
+    final returnsOwn = _ownText(_details?['returns']);
+    final returnsTitle = returnsOwn != null
+        ? 'Returns for this item'
+        : (_str(_settings?['returnsTitle']).isNotEmpty ? _str(_settings?['returnsTitle']) : _defaultReturnsTitle);
+    final returnsText = returnsOwn ??
+        (_str(_settings?['returnsText']).isNotEmpty ? _str(_settings?['returnsText']) : _defaultReturnsText);
+    final storePoints = _strings(_settings?['returnsPoints']);
+    final returnsPoints = returnsOwn != null
+        ? const <String>[]
+        : (storePoints.isNotEmpty ? storePoints : _defaultReturnsPoints);
+
+    final storeFaqs = _maps(_settings?['faqs']);
+    final faqs = [
+      ..._maps(_details?['faqs']),
+      ...(storeFaqs.isNotEmpty ? storeFaqs : _defaultFaqs.map((f) => Map<String, dynamic>.from(f))),
+    ].where((f) => _str(f['q']).isNotEmpty && _str(f['a']).isNotEmpty).toList();
+
+    Widget section(String title, List<Widget> children) => Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(bottom: 12),
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+            iconColor: textColor,
+            collapsedIconColor: mutedColor,
+            title: Text(
+              title,
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, fontFamily: kFont, color: textColor),
+            ),
+            children: children,
+          ),
+        );
+
+    Widget customBody(Map<String, dynamic> s) {
+      final kind = _str(s['kind']);
+      final lines = _str(s['body']).split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+      if (kind == 'bullets') {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [for (final l in lines) Text('• $l', style: bodyStyle)],
+        );
+      }
+      if (kind == 'table') {
+        return Column(
+          children: [
+            for (final l in lines)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l.contains('|') ? l.substring(0, l.indexOf('|')).trim() : l,
+                        style: bodyStyle.copyWith(fontWeight: FontWeight.w600, color: textColor),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        l.contains('|') ? l.substring(l.indexOf('|') + 1).trim() : '',
+                        style: bodyStyle,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        );
+      }
+      return Text(_str(s['body']), style: bodyStyle);
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      decoration: _cardDecoration(cardColor, isDark),
+      child: Column(
+        children: [
+          for (final s in custom) section(_str(s['title']), [customBody(s)]),
+          section('Shipping & Delivery', [Text(shipping, style: bodyStyle)]),
+          section('Returns & Exchanges', [
+            Text(returnsTitle, style: bodyStyle.copyWith(fontWeight: FontWeight.w700, color: textColor)),
+            const SizedBox(height: 4),
+            Text(returnsText, style: bodyStyle),
+            for (final p in returnsPoints) Text('• $p', style: bodyStyle),
+          ]),
+          if (faqs.isNotEmpty)
+            section('FAQs', [
+              for (final f in faqs) ...[
+                Text(_str(f['q']), style: bodyStyle.copyWith(fontWeight: FontWeight.w700, color: textColor)),
+                const SizedBox(height: 2),
+                Text(_str(f['a']), style: bodyStyle),
+                const SizedBox(height: 10),
+              ],
+            ]),
+        ],
       ),
     );
   }
