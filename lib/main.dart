@@ -8,6 +8,7 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ktex_home/core/app_colors.dart';
+import 'package:ktex_home/core/ktex_theme.dart';
 import 'package:ktex_home/models/cart_model.dart';
 import 'package:ktex_home/models/favourites_model.dart';
 import 'package:ktex_home/navigation/main_navigation_shell.dart';
@@ -108,18 +109,8 @@ class _KTexAppState extends State<KTexApp> {
           favourites: _favourites,
           child: Consumer<ThemeProvider>(
             builder: (context, themeProvider, child) {
-              final lightTheme = ThemeData(
-                useMaterial3: true,
-                fontFamily: kFont,
-                brightness: Brightness.light,
-                scaffoldBackgroundColor: AppColors.background,
-                colorScheme: ColorScheme.fromSeed(
-                  seedColor: AppColors.gold,
-                  primary: AppColors.primary,
-                  background: AppColors.background,
-                  brightness: Brightness.light,
-                ),
-              );
+              // Option A "Boutique" theme, matched to ktexstore.com
+              final lightTheme = KtexTheme.light();
 
               final darkTheme = ThemeData(
                 useMaterial3: true,
