@@ -1,0 +1,290 @@
+From 9889e0855c8d28790325bcfda342d1c26364ced6 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 10 Dec 2026 21:44:16 -0800
+Subject: [PATCH] Save cart on phone, open collection banners, replace fake
+ flash sale timer
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01BKo4hNmwXVYNfaLX4xZD4Y
+---
+ lib/models/cart_model.dart |  51 ++++++++++++++----
+ lib/models/models.dart     |   8 +++
+ lib/pages/home_page.dart   | 104 ++++++++++++++++++++++++-------------
+ 3 files changed, 117 insertions(+), 46 deletions(-)
+
+diff --git a/lib/models/cart_model.dart b/lib/models/cart_model.dart
+index cd0a1d6..1874073 100644
+--- a/lib/models/cart_model.dart
++++ b/lib/models/cart_model.dart
+@@ -1,6 +1,8 @@
+ // cart_model.dart
++import 'dart:convert';
+ import 'package:flutter/material.dart';
+-import 'package:ktex_home/models/models.dart';  // ← ADD THIS IMPORT
++import 'package:shared_preferences/shared_preferences.dart';
++import 'package:ktex_home/models/models.dart';
+ 
+ /// A single line in the cart. Uses ID for unique identification.
+ class CartItem {
+@@ -47,14 +49,20 @@ class CartItem {
+       id: json['product_id']?.toString() ?? '',
+       name: json['name'] ?? '',
+       imageUrl: json['image_url'] ?? '',
+-      price: json['price'] ?? 0,
+-      quantity: json['quantity'] ?? 1,
++      price: (json['price'] as num?)?.toInt() ?? 0,
++      quantity: (json['quantity'] as num?)?.toInt() ?? 1,
+     );
+   }
+ }
+ 
+ /// Holds the cart contents and notifies listeners.
+ class CartModel extends ChangeNotifier {
++  CartModel() {
++    _loadFromLocal();
++  }
++
++  static const _kCart = 'cart_items_v1';
++
+   final List<CartItem> _items = [];
+ 
+   List<CartItem> get items => List.unmodifiable(_items);
+@@ -149,15 +157,38 @@ class CartModel extends ChangeNotifier {
+     return _items.any((i) => i.id == id);
+   }
+ 
+-  // Local storage for offline support (future)
+-  void _saveToLocal() {
+-    // TODO: Save to SharedPreferences/Hive when implemented
+-    // For now, just a placeholder
++  // Cart is kept on the phone so it survives closing the app.
++  Future<void> _saveToLocal() async {
++    try {
++      final prefs = await SharedPreferences.getInstance();
++      await prefs.setString(
++          _kCart, jsonEncode(_items.map((i) => i.toJson()).toList()));
++    } catch (_) {
++      // Saving is best-effort; the in-memory cart still works.
++    }
+   }
+ 
+-  // Future: Load from local storage
+-  void _loadFromLocal() {
+-    // TODO: Load from SharedPreferences/Hive when implemented
++  Future<void> _loadFromLocal() async {
++    try {
++      final prefs = await SharedPreferences.getInstance();
++      final raw = prefs.getString(_kCart);
++      if (raw == null || raw.isEmpty) return;
++      final list = jsonDecode(raw);
++      if (list is! List) return;
++      final saved = list
++          .whereType<Map<String, dynamic>>()
++          .map(CartItem.fromJson)
++          .where((i) => i.id.isNotEmpty && i.quantity > 0)
++          .toList();
++      // Anything added before loading finished stays; saved lines are merged in.
++      for (final item in saved) {
++        if (!_items.any((i) => i.id == item.id)) _items.add(item);
++      }
++      notifyListeners();
++      _saveToLocal();
++    } catch (_) {
++      // Corrupt data → start with an empty cart.
++    }
+   }
+ }
+ 
+diff --git a/lib/models/models.dart b/lib/models/models.dart
+index 638090e..6dbaa5d 100644
+--- a/lib/models/models.dart
++++ b/lib/models/models.dart
+@@ -25,6 +25,8 @@ class BannerSlide {
+   final String subtitle;
+   final String imageUrl;
+   final String? category; // Optional: links banner CTA to a category page
++  /// Category names linked to this collection in the admin panel.
++  final List<String> categories;
+ 
+   const BannerSlide({
+     required this.id,
+@@ -32,6 +34,7 @@ class BannerSlide {
+     required this.subtitle,
+     required this.imageUrl,
+     this.category,
++    this.categories = const [],
+   });
+ 
+   /// Accepts both the old format (id / image_url) and K-TEX collections
+@@ -43,6 +46,10 @@ class BannerSlide {
+       subtitle: (json['subtitle'] ?? json['description'] ?? '').toString(),
+       imageUrl: (json['image_url'] ?? json['image'] ?? '').toString(),
+       category: (json['category'] ?? json['name'])?.toString(),
++      categories: (json['categories'] is List ? json['categories'] as List : const [])
++          .map((c) => (c is Map ? c['name'] : c)?.toString().trim() ?? '')
++          .where((n) => n.isNotEmpty)
++          .toList(),
+     );
+   }
+ 
+@@ -53,6 +60,7 @@ class BannerSlide {
+       'subtitle': subtitle,
+       'image_url': imageUrl,
+       'category': category,
++      'categories': categories,
+     };
+   }
+ }
+diff --git a/lib/pages/home_page.dart b/lib/pages/home_page.dart
+index d1d9682..448e5c3 100644
+--- a/lib/pages/home_page.dart
++++ b/lib/pages/home_page.dart
+@@ -384,6 +384,10 @@ class _HomePageState extends State<HomePage> with AutomaticKeepAliveClientMixin
+     );
+   }
+ 
++  /// Biggest real discount in the Flash Sale list (0 if none).
++  int get _maxFlashDiscount => _flashSale.fold<int>(
++      0, (m, p) => (p.discountPercent ?? 0) > m ? (p.discountPercent ?? 0) : m);
++
+   void _navigateToCategory(String categoryName, List<Product> products, IconData icon) {
+     Navigator.of(context).push(
+       MaterialPageRoute(
+@@ -396,6 +400,57 @@ class _HomePageState extends State<HomePage> with AutomaticKeepAliveClientMixin
+     );
+   }
+ 
++  /// Opens a backend collection banner (admin panel → Collections):
++  /// products from its linked categories, else products whose name/category
++  /// matches the collection name (same idea as the website's collection page).
++  bool _openingCollection = false;
++
++  Future<void> _openCollection(BannerSlide b) async {
++    if (_openingCollection) return;
++    _openingCollection = true;
++    final title = b.title.replaceAll('\n', ' ').trim();
++    final api = ApiService.instance;
++    final found = <String, Product>{};
++    try {
++      String norm(String v) => v.toLowerCase().replaceAll(RegExp(r'[\s_-]'), '');
++      for (final cat in b.categories) {
++        try {
++          final key = norm(cat);
++          for (final p in await api.fetchProducts(category: cat, limit: 100)) {
++            // Double-check, in case the server ignores the category filter.
++            if (norm('${p.category ?? ''} ${p.name}').contains(key)) found[p.id] = p;
++          }
++        } catch (_) {}
++      }
++      if (found.isEmpty) {
++        const skip = {'collection', 'collections', 'edition', 'the'};
++        final words = title
++            .toLowerCase()
++            .split(RegExp(r'[^a-z0-9]+'))
++            .where((w) => w.length > 2 && !skip.contains(w))
++            .toList();
++        final cats = b.categories.map((c) => c.toLowerCase()).toList();
++        final all = await api.fetchProducts(limit: 100);
++        for (final p in all) {
++          final text = '${p.name} ${p.category ?? ''}'.toLowerCase();
++          if (words.any(text.contains) || cats.any(text.contains)) {
++            found[p.id] = p;
++          }
++        }
++      }
++      if (!mounted) return;
++      if (found.isEmpty) {
++        _showSnack('$title mein abhi koi product nahi hai.');
++        return;
++      }
++      _navigateToCategory(title, found.values.toList(), Icons.collections_bookmark_rounded);
++    } catch (_) {
++      if (mounted) _showSnack('Collection load nahi hui. Dobara koshish karein.');
++    } finally {
++      _openingCollection = false;
++    }
++  }
++
+   void _navigateToBuyNow(Product product) {
+     Navigator.of(context).push(
+       MaterialPageRoute(builder: (_) => BuyNowScreen(product: product)),
+@@ -784,7 +839,7 @@ class _HomePageState extends State<HomePage> with AutomaticKeepAliveClientMixin
+                                 } else if (category == 'Best Sellers') {
+                                   _navigateToCategory('Best Sellers', _bestSellers, Icons.trending_up_rounded);
+                                 } else {
+-                                  _showSnack('Opening ${b.title.replaceAll('\n', ' ')}...');
++                                  _openCollection(b);
+                                 }
+                               },
+                               child: Container(
+@@ -1157,7 +1212,7 @@ class _HomePageState extends State<HomePage> with AutomaticKeepAliveClientMixin
+             ),
+           ),
+           const SizedBox(width: 10),
+-          const _FlashSaleCountdown(),
++          if (_maxFlashDiscount > 0) _FlashSaleBadge(percent: _maxFlashDiscount),
+           const Spacer(),
+           GestureDetector(
+             onTap: () {
+@@ -1879,46 +1934,23 @@ class _SectionDivider extends StatelessWidget {
+ }
+ 
+ // ============================================================
+-// FLASH SALE COUNTDOWN
++// FLASH SALE BADGE
+ // ============================================================
+-class _FlashSaleCountdown extends StatefulWidget {
+-  const _FlashSaleCountdown();
+-
+-  @override
+-  State<_FlashSaleCountdown> createState() => _FlashSaleCountdownState();
+-}
+-
+-class _FlashSaleCountdownState extends State<_FlashSaleCountdown> {
+-  Duration _timeLeft = const Duration(hours: 2, minutes: 14, seconds: 59);
+-  Timer? _timer;
+-
+-  @override
+-  void initState() {
+-    super.initState();
+-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+-      if (!mounted) return;
+-      if (_timeLeft.inSeconds <= 0) { _timer?.cancel(); return; }
+-      setState(() => _timeLeft -= const Duration(seconds: 1));
+-    });
+-  }
+-
+-  @override
+-  void dispose() {
+-    _timer?.cancel();
+-    super.dispose();
+-  }
+-
+-  String _two(int n) => n.toString().padLeft(2, '0');
++// Shows the real biggest discount from the backend instead of a made-up
++// countdown (a fixed timer that restarted on every launch misleads buyers
++// and can break Google Play's deceptive-behaviour policy).
++// If the backend later gets a real sale end time, a countdown to that
++// time can come back here.
++class _FlashSaleBadge extends StatelessWidget {
++  final int percent;
++  const _FlashSaleBadge({required this.percent});
+ 
+   @override
+   Widget build(BuildContext context) {
+-    final h = _two(_timeLeft.inHours);
+-    final m = _two(_timeLeft.inMinutes.remainder(60));
+-    final s = _two(_timeLeft.inSeconds.remainder(60));
+     return Container(
+       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+       decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(6)),
+-      child: Text('$h : $m : $s', style: const TextStyle(color: AppColors.onPrimary, fontSize: 12, fontWeight: FontWeight.w600, fontFamily: kFont)),
++      child: Text('Up to $percent% OFF', style: const TextStyle(color: AppColors.onPrimary, fontSize: 12, fontWeight: FontWeight.w600, fontFamily: kFont)),
+     );
+   }
+-}
+\ No newline at end of file
++}
+-- 
+2.43.0
+

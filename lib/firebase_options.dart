@@ -17,29 +17,17 @@ import 'package:flutter/foundation.dart'
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
-      throw UnsupportedError(
-        'DefaultFirebaseOptions have not been configured for web - '
-        'you can reconfigure this by running the FlutterFire CLI again.',
-      );
+      return web;
     }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
         return android;
       case TargetPlatform.iOS:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for ios - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
+        return ios;
       case TargetPlatform.macOS:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for macos - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
+        return macos;
       case TargetPlatform.windows:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for windows - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
+        return windows;
       case TargetPlatform.linux:
         throw UnsupportedError(
           'DefaultFirebaseOptions have not been configured for linux - '
@@ -53,10 +41,51 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyANByqpD17pjW9iF0oK3TEoZLhmXu1w1YE',
+    apiKey: 'AIzaSyCWnHA6HhKF3GQuedXBGk8GJh1RoKsUPpc',
     appId: '1:789428609190:android:f3d033270f82133c1c9467',
     messagingSenderId: '789428609190',
     projectId: 'ktex-c2485',
     storageBucket: 'ktex-c2485.firebasestorage.app',
+  );
+  static const FirebaseOptions web = FirebaseOptions(
+    apiKey: 'AIzaSyCCIOR9XLFl_WJ0yHz4rz3HdcBpmU3ISHc',
+    appId: '1:789428609190:web:2edcf6f667a6e5db1c9467',
+    messagingSenderId: '789428609190',
+    projectId: 'ktex-c2485',
+    authDomain: 'ktex-c2485.firebaseapp.com',
+    storageBucket: 'ktex-c2485.firebasestorage.app',
+    measurementId: 'G-VB4E28P7HJ',
+  );
+
+  static const FirebaseOptions macos = FirebaseOptions(
+    apiKey: 'AIzaSyAlDNdP9W952AORlXtqyFo8yO8IZWP4jto',
+    appId: '1:789428609190:ios:3c4ab77d14a215051c9467',
+    messagingSenderId: '789428609190',
+    projectId: 'ktex-c2485',
+    storageBucket: 'ktex-c2485.firebasestorage.app',
+    androidClientId: '789428609190-1f8351rh4s585om12u6og1qr28t6saf5.apps.googleusercontent.com',
+    iosClientId: '789428609190-eclr8em8e98r3iv734i8e3329deh50hc.apps.googleusercontent.com',
+    iosBundleId: 'com.example.ktex',
+  );
+
+  static const FirebaseOptions ios = FirebaseOptions(
+    apiKey: 'AIzaSyAlDNdP9W952AORlXtqyFo8yO8IZWP4jto',
+    appId: '1:789428609190:ios:3c4ab77d14a215051c9467',
+    messagingSenderId: '789428609190',
+    projectId: 'ktex-c2485',
+    storageBucket: 'ktex-c2485.firebasestorage.app',
+    androidClientId: '789428609190-1f8351rh4s585om12u6og1qr28t6saf5.apps.googleusercontent.com',
+    iosClientId: '789428609190-eclr8em8e98r3iv734i8e3329deh50hc.apps.googleusercontent.com',
+    iosBundleId: 'com.example.ktex',
+  );
+
+  static const FirebaseOptions windows = FirebaseOptions(
+    apiKey: 'AIzaSyCCIOR9XLFl_WJ0yHz4rz3HdcBpmU3ISHc',
+    appId: '1:789428609190:web:a68dcb32327ea7d01c9467',
+    messagingSenderId: '789428609190',
+    projectId: 'ktex-c2485',
+    authDomain: 'ktex-c2485.firebaseapp.com',
+    storageBucket: 'ktex-c2485.firebasestorage.app',
+    measurementId: 'G-JD3L8GEM3K',
   );
 }

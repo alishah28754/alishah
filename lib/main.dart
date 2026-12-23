@@ -1,7 +1,10 @@
-import 'package:flutter/foundation.dart' show kIsWeb;// lib/main.dart
+// lib/main.dart
+import 'dart:ui';
+import 'package:flutter/foundation.dart' show kIsWeb, kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ktex_home/core/app_colors.dart';
@@ -18,11 +21,28 @@ void main() async {
 
   // Load .env and start Firebase at the same time instead of one after the
   // other. A missing .env never crashes the app.
-    await Future.wait([
+  await Future.wait([
     dotenv.load().catchError((_) {}),
     if (!kIsWeb)
       Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform),
   ]);
+
+  // Crashlytics: app ke crashes aur errors Firebase Console mein report hon.
+  if (!kIsWeb) {
+    // Debug builds se report na jaye, sirf asal users (release) ke crashes
+    await FirebaseCrashlytics.instance
+        .setCrashlyticsCollectionEnabled(!kDebugMode);
+
+    // Flutter UI errors (grey/red screen wale)
+    FlutterError.onError =
+        FirebaseCrashlytics.instance.recordFlutterFatalError;
+
+    // Baqi async errors (API calls, futures waghaira)
+    PlatformDispatcher.instance.onError = (error, stack) {
+      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+      return true;
+    };
+  }
 
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(
