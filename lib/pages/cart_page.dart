@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ktex_home/core/app_colors.dart';
+import 'package:ktex_home/widgets/ktex_ui.dart';
 import 'package:ktex_home/core/brand_pattern.dart';
 import 'package:ktex_home/models/cart_model.dart';
 import 'package:ktex_home/screens/buy_now_screen.dart';
@@ -89,10 +90,12 @@ class _CartPageState extends State<CartPage> {
       extendBodyBehindAppBar: true,
       body: Stack(
         children: [
-          const Positioned.fill(
-            child: IgnorePointer(child: BrandPatternBackground()),
-          ),
+          if (isDark)
+            const Positioned.fill(
+              child: IgnorePointer(child: BrandPatternBackground()),
+            ),
           SafeArea(
+            top: false,
             child: Column(
               children: [
                 _CartHeader(
@@ -336,46 +339,53 @@ class _CartHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final iconColor = isDark ? Colors.white : AppColors.primary;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 8, 12, 8),
-      child: Row(
-        children: [
-          IconButton(
-            onPressed: onBack,
-            icon: Icon(Icons.arrow_back_ios_new_rounded, size: 18, color: iconColor),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Text(
-              'My Cart',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                fontFamily: kFont,
-                color: textColor,
-                letterSpacing: -0.3,
-              ),
+    // Option A: chocolate bar like the website header
+    // light status-bar icons on the dark bar
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Container(
+      color: isDark ? const Color(0xFF1A1A1A) : AppColors.chocolate,
+      padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top),
+      child: SizedBox(
+        height: 56,
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: 'Back',
+              onPressed: onBack,
+              icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18, color: AppColors.background),
             ),
-          ),
-          if (onClearAll != null)
-            TextButton(
-              onPressed: onClearAll,
-              child: const Text(
-                'Clear all',
+            const Expanded(
+              child: Text(
+                'Your Cart',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontFamily: kFont,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.saleRed,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  fontFamily: kSerifFont,
+                  color: AppColors.card,
                 ),
               ),
             ),
-        ],
+            if (onClearAll != null)
+              TextButton(
+                onPressed: onClearAll,
+                child: const Text(
+                  'Clear all',
+                  style: TextStyle(
+                    fontFamily: kFont,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.sand,
+                  ),
+                ),
+              ),
+            const SizedBox(width: 4),
+          ],
+        ),
       ),
+    ),
     );
   }
 }
@@ -505,14 +515,14 @@ class _CartItemCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Rs.${item.price}',
+                    ktexPrice(item.price),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                       fontFamily: kFont,
-                      color: isSelected ? AppColors.saleRed : mutedColor,
+                      color: isSelected ? textColor : mutedColor,
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -526,7 +536,7 @@ class _CartItemCard extends StatelessWidget {
                       ),
                       const Spacer(),
                       Text(
-                        'Rs.${item.lineTotal}',
+                        ktexPrice(item.lineTotal),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -659,19 +669,7 @@ class _CartSummaryBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
     final mutedColor = isDark ? Colors.white60 : AppColors.outline;
-
-    double buttonWidth;
-    if (screenWidth < 360) {
-      buttonWidth = screenWidth * 0.85;
-    } else if (screenWidth < 600) {
-      buttonWidth = screenWidth * 0.65;
-    } else if (screenWidth < 900) {
-      buttonWidth = screenWidth * 0.5;
-    } else {
-      buttonWidth = 400;
-    }
 
     final hasItems = cart.items.isNotEmpty;
 
@@ -757,6 +755,10 @@ class _CartSummaryBar extends StatelessWidget {
               height: 1,
             ),
           if (hasItems) const SizedBox(height: 10),
+          if (hasItems && selectedCount > 0) ...[
+            KtexFreeDeliveryBar(total: selectedTotal),
+            const SizedBox(height: 12),
+          ],
           Row(
             children: [
               Text(
@@ -770,7 +772,7 @@ class _CartSummaryBar extends StatelessWidget {
               ),
               const Spacer(),
               Text(
-                'Rs.${selectedTotal.toStringAsFixed(0)}',
+                ktexPrice(selectedTotal),
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
@@ -783,13 +785,13 @@ class _CartSummaryBar extends StatelessWidget {
           const SizedBox(height: 12),
           Center(
             child: SizedBox(
-              width: buttonWidth,
-              height: 50,
+              width: double.infinity,
+              height: 52,
               child: ElevatedButton(
                 onPressed: selectedCount == 0 ? null : onCheckout,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.gold,
-                  foregroundColor: Colors.black,
+                  backgroundColor: AppColors.goldDark,
+                  foregroundColor: AppColors.card,
                   disabledBackgroundColor: isDark ? Colors.grey[800] : AppColors.outlineVariant,
                   disabledForegroundColor: isDark ? Colors.white.withOpacity(0.3) : Colors.white.withOpacity(0.5),
                   shape: RoundedRectangleBorder(
@@ -800,8 +802,9 @@ class _CartSummaryBar extends StatelessWidget {
                 child: Text(
                   selectedCount == 0
                       ? 'Select items to checkout'
-                      : 'Checkout (${selectedCount} item${selectedCount > 1 ? 's' : ''})',
+                      : 'CHECKOUT · ${ktexPrice(selectedTotal).toUpperCase()}',
                   style: const TextStyle(
+                    letterSpacing: 0.6,
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                     fontFamily: kFont,

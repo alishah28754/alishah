@@ -8,6 +8,7 @@ import 'package:ktex_home/models/models.dart';
 import 'package:ktex_home/screens/buy_now_screen.dart';
 import 'package:ktex_home/services/api_service.dart';
 import 'package:ktex_home/widgets/widgets.dart';
+import 'package:ktex_home/widgets/ktex_ui.dart';
 
 class ProductDetailPage extends StatefulWidget {
   final Product product;
@@ -625,10 +626,12 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       backgroundColor: bgColor,
       body: Stack(
         children: [
-          const Positioned.fill(
-            child: IgnorePointer(child: BrandPatternBackground()),
-          ),
+          if (isDark)
+            const Positioned.fill(
+              child: IgnorePointer(child: BrandPatternBackground()),
+            ),
           SafeArea(
+            top: false,
             child: Column(
               children: [
                 _buildAppBar(textColor, cardColor, isDark),
@@ -651,59 +654,32 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                               Text(
                                 product.name,
                                 style: TextStyle(
-                                  fontSize: 22,
+                                  fontSize: 26,
+                                  height: 1.15,
                                   fontWeight: FontWeight.w700,
-                                  fontFamily: kFont,
+                                  fontFamily: kSerifFont,
                                   color: textColor,
                                 ),
                               ),
                               const SizedBox(height: 8),
 
-                              // Price Section
-                              Row(
+                              // Price Section (website style: price, struck-out price, SAVE badge)
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 8,
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
-                                  Text(
-                                    'Rs.${product.price}',
-                                    style: TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w700,
-                                      fontFamily: kFont,
-                                      color: textColor,
-                                    ),
+                                  KtexPrice(
+                                    price: product.price,
+                                    comparePrice: product.originalPrice,
+                                    fontSize: 24,
+                                    serif: true,
                                   ),
-                                  if (product.originalPrice != null) ...[
-                                    const SizedBox(width: 12),
-                                    Text(
-                                      'Rs.${product.originalPrice}',
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w400,
-                                        fontFamily: kFont,
-                                        color: mutedColor,
-                                        decoration: TextDecoration.lineThrough,
-                                      ),
+                                  if (product.originalPrice != null)
+                                    KtexSaveBadge(
+                                      price: product.price,
+                                      comparePrice: product.originalPrice!,
                                     ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.saleRed,
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: Text(
-                                        '-${product.discountPercent ?? 0}% OFF',
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          fontFamily: kFont,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
                                 ],
                               ),
 
@@ -860,44 +836,51 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
 
                               // Action Buttons
                               _buildActionButtons(cart, textColor, isDark),
+                              const SizedBox(height: 12),
+                              KtexDeliveryInfo(orderTotal: product.price * _quantity),
                               const SizedBox(height: 20),
 
-                              // Category and Availability
+                              // Category and Availability (from the product, not hard-coded)
                               Row(
                                 children: [
-                                  Text(
-                                    'Category:',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      fontFamily: kFont,
-                                      color: textColor,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'linen',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontFamily: kFont,
-                                      color: mutedColor,
-                                    ),
-                                  ),
-                                 
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.green.withOpacity(0.15),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: const Text(
-                                      'In Stock',
+                                  if ((product.category ?? '').trim().isNotEmpty) ...[
+                                    Text(
+                                      'Category:',
                                       style: TextStyle(
-                                        color: Colors.green,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        fontFamily: kFont,
+                                        color: textColor,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Flexible(
+                                      child: Text(
+                                        product.category!.trim(),
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontFamily: kFont,
+                                          color: mutedColor,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color: product.stock > 0
+                                            ? AppColors.success.withOpacity(0.35)
+                                            : AppColors.saleRed.withOpacity(0.35),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      product.stock > 0 ? 'In stock' : 'Out of stock',
+                                      style: TextStyle(
+                                        color: product.stock > 0 ? AppColors.success : AppColors.saleRed,
                                         fontSize: 12,
                                         fontWeight: FontWeight.w600,
                                         fontFamily: kFont,
@@ -935,57 +918,61 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   }
 
   Widget _buildAppBar(Color textColor, Color cardColor, bool isDark) {
-    final iconColor = isDark ? Colors.white : AppColors.primary;
-    final bgColor = isDark ? Colors.grey[800] : Colors.white;
+    // Option A: chocolate bar with the K-TEX wordmark, like the website header
+    final barColor = isDark ? const Color(0xFF1A1A1A) : AppColors.chocolate;
+    const iconColor = AppColors.background;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-      child: Row(
-        children: [
-          IconButton(
-            onPressed: () => Navigator.of(context).pop(),
-            icon: Icon(
-              Icons.arrow_back_ios_new_rounded,
-              size: 20,
-              color: iconColor,
+    // light status-bar icons on the dark bar
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Container(
+      color: barColor,
+      padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top),
+      child: SizedBox(
+        height: 56,
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: 'Back',
+              onPressed: () => Navigator.of(context).pop(),
+              icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: iconColor),
             ),
-          ),
-          const Spacer(),
-          GestureDetector(
-            onTap: () {
-              HapticFeedback.lightImpact();
-              final favourites = FavouritesScope.of(context);
-              favourites.toggleFavourite(widget.product);
-              setState(() {
-                _isFavourite = !_isFavourite;
-              });
-              final msg = _isFavourite
-                  ? 'Added to wishlist ❤️'
-                  : 'Removed from wishlist';
-              _showSnack(msg);
-            },
-            child: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: bgColor,
-                shape: BoxShape.circle,
-                boxShadow: isDark ? [] : [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.08),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
+            const Expanded(
+              child: Center(
+                child: Text(
+                  'K-TEX',
+                  style: TextStyle(
+                    fontFamily: kSerifFont,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 19,
+                    letterSpacing: 3,
+                    color: AppColors.card,
                   ),
-                ],
+                ),
               ),
-              child: Icon(
+            ),
+            IconButton(
+              tooltip: _isFavourite ? 'Remove from wishlist' : 'Add to wishlist',
+              onPressed: () {
+                HapticFeedback.lightImpact();
+                final favourites = FavouritesScope.of(context);
+                favourites.toggleFavourite(widget.product);
+                setState(() {
+                  _isFavourite = !_isFavourite;
+                });
+                _showSnack(_isFavourite ? 'Added to wishlist ❤️' : 'Removed from wishlist');
+              },
+              icon: Icon(
                 _isFavourite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
                 size: 24,
-                color: _isFavourite ? AppColors.saleRed : (isDark ? Colors.white54 : AppColors.outline),
+                color: _isFavourite ? AppColors.gold : iconColor,
               ),
             ),
-          ),
-        ],
+            const SizedBox(width: 4),
+          ],
+        ),
       ),
+    ),
     );
   }
 
@@ -1313,7 +1300,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       children: [
         Expanded(
           flex: 1,
-          child: ElevatedButton(
+          child: OutlinedButton(
             onPressed: () {
               final error = _variantError();
               if (error != null) {
@@ -1332,22 +1319,20 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
               _showSnack('$_cartLineName added to cart');
               Navigator.of(context).pop();
             },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: isDark ? Colors.grey[800] : AppColors.primary,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: textColor,
+              side: BorderSide(color: textColor, width: 1.5),
+              minimumSize: const Size(0, 50),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
               ),
-              elevation: 0,
             ),
-            child: Text(
+            child: const Text(
               'ADD TO CART',
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
                 fontFamily: kFont,
-                color: Colors.white,
                 letterSpacing: 0.5,
               ),
             ),
@@ -1362,16 +1347,16 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
               _navigateToBuyNow();
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.gold,
-              foregroundColor: Colors.black,
-              padding: const EdgeInsets.symmetric(vertical: 14),
+              backgroundColor: AppColors.goldDark,
+              foregroundColor: AppColors.card,
+              minimumSize: const Size(0, 50),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
               ),
               elevation: 0,
             ),
             child: const Text(
-              'BUY IT NOW',
+              'BUY NOW · COD',
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,

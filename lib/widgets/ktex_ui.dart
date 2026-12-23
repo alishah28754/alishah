@@ -6,6 +6,10 @@
 import 'package:flutter/material.dart';
 import 'package:ktex_home/core/app_colors.dart';
 
+/// Delivery rules, same as ktexstore.com: FREE above Rs. 10,000, else Rs. 300.
+const int kFreeDeliveryThreshold = 10000;
+const int kDeliveryFee = 300;
+
 /// "Rs. 6,500"
 String ktexPrice(num value) {
   final digits = value.round().toString();
@@ -634,6 +638,77 @@ class KtexBottomActions extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// "Add Rs. 3,500 more for FREE delivery" box, as on the website's product page.
+class KtexDeliveryInfo extends StatelessWidget {
+  final num orderTotal;
+  const KtexDeliveryInfo({super.key, required this.orderTotal});
+
+  @override
+  Widget build(BuildContext context) {
+    final remaining = kFreeDeliveryThreshold - orderTotal;
+    return KtexInfoBox(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            remaining > 0
+                ? 'Add ${ktexPrice(remaining)} more for FREE delivery'
+                : 'This order gets FREE delivery',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: remaining > 0 ? AppColors.goldDark : AppColors.success,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Delivered in 2–4 working days · Cash on Delivery (COD ${ktexPrice(kDeliveryFee)})',
+            style: const TextStyle(fontSize: 13, color: AppColors.muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Free-delivery progress line for the cart (fills up to Rs. 10,000).
+class KtexFreeDeliveryBar extends StatelessWidget {
+  final num total;
+  const KtexFreeDeliveryBar({super.key, required this.total});
+
+  @override
+  Widget build(BuildContext context) {
+    final remaining = kFreeDeliveryThreshold - total;
+    final progress = (total / kFreeDeliveryThreshold).clamp(0.0, 1.0).toDouble();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          remaining > 0
+              ? 'Add ${ktexPrice(remaining)} more for FREE delivery'
+              : "You've unlocked FREE delivery",
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: remaining > 0 ? AppColors.goldDark : AppColors.success,
+          ),
+        ),
+        const SizedBox(height: 8),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: LinearProgressIndicator(
+            value: progress,
+            minHeight: 6,
+            backgroundColor: AppColors.border,
+            color: AppColors.goldDark,
+          ),
+        ),
+      ],
     );
   }
 }
