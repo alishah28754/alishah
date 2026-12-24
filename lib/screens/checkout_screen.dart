@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:provider/provider.dart';
 import 'package:ktex_home/core/app_colors.dart';
+import 'package:ktex_home/widgets/ktex_ui.dart';
 import 'package:ktex_home/models/cart_model.dart';
 import 'package:ktex_home/models/models.dart';
 import 'package:ktex_home/navigation/main_navigation_shell.dart';
@@ -162,11 +163,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   double get deliveryFee {
     final total = _getTotalWithQuantities();
-    return total >= 5000 ? 0 : 300;
+    return total >= kFreeDeliveryThreshold ? 0 : kDeliveryFee.toDouble();
   }
 
   double get totalPrice => _getTotalWithQuantities() + deliveryFee;
-  bool get isDeliveryFree => _getTotalWithQuantities() >= 5000;
+  bool get isDeliveryFree => _getTotalWithQuantities() >= kFreeDeliveryThreshold;
 
   bool get isOnlinePayment =>
       _selectedPaymentMethod == 'easypaisa' ||
@@ -1095,20 +1096,22 @@ Thank you for shopping at K-TEX!
 
     return Scaffold(
       backgroundColor: bgColor,
+      // Option A: chocolate bar like the website header
       appBar: AppBar(
-        backgroundColor: bgColor,
+        backgroundColor: isDark ? const Color(0xFF1A1A1A) : AppColors.chocolate,
+        foregroundColor: AppColors.card,
         elevation: 0,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios, color: textColor),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: AppColors.background),
           onPressed: () => Navigator.pop(context),
         ),
-        title: Text(
+        title: const Text(
           'Checkout',
           style: TextStyle(
-            fontFamily: 'Inter',
+            fontFamily: kSerifFont,
             fontSize: 20,
             fontWeight: FontWeight.w700,
-            color: textColor,
+            color: AppColors.card,
           ),
         ),
         centerTitle: true,
@@ -1117,24 +1120,17 @@ Thank you for shopping at K-TEX!
             margin: const EdgeInsets.only(right: 16),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: AppColors.gold,
+              border: Border.all(color: AppColors.sand.withOpacity(0.6)),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.shopping_cart_outlined, size: 16, color: Colors.black),
-                const SizedBox(width: 4),
-                Text(
-                  'Step ${_currentStep + 1}/3',
-                  style: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.black,
-                  ),
-                ),
-              ],
+            child: Text(
+              'Step ${_currentStep + 1}/3',
+              style: const TextStyle(
+                fontFamily: kFont,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppColors.sand,
+              ),
             ),
           ),
         ],
@@ -1173,14 +1169,14 @@ Thank you for shopping at K-TEX!
           Expanded(
             child: Container(
               height: 2,
-              color: _currentStep >= 1 ? AppColors.gold : AppColors.outlineVariant,
+              color: _currentStep >= 1 ? AppColors.goldDark : AppColors.outlineVariant,
             ),
           ),
           _buildStepCircle(1, 'Payment', Icons.payment_outlined),
           Expanded(
             child: Container(
               height: 2,
-              color: _currentStep >= 2 ? AppColors.gold : AppColors.outlineVariant,
+              color: _currentStep >= 2 ? AppColors.goldDark : AppColors.outlineVariant,
             ),
           ),
           _buildStepCircle(2, 'Confirm', Icons.check_circle_outline),
@@ -1203,15 +1199,16 @@ Thank you for shopping at K-TEX!
           height: 40,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: isActive ? AppColors.gold : cardColor,
+            color: isActive ? AppColors.chocolate : cardColor,
             border: Border.all(
-              color: isActive ? AppColors.gold : AppColors.outlineVariant,
+              color: isActive ? AppColors.chocolate : AppColors.outlineVariant,
               width: 2,
             ),
           ),
           child: Icon(
-            isActive ? Icons.check : icon,
-            color: isActive ? Colors.black : (isDark ? Colors.white : AppColors.outline),
+            // finished steps get a tick; the current step keeps its own icon
+            _currentStep > step ? Icons.check : icon,
+            color: isActive ? AppColors.card : (isDark ? Colors.white : AppColors.outline),
             size: 20,
           ),
         ),
@@ -1321,7 +1318,7 @@ Thank you for shopping at K-TEX!
                     ),
                   ),
                   Text(
-                    'Rs.${(product.price * cartItem.quantity).toStringAsFixed(0)}',
+                    ktexPrice(product.price * cartItem.quantity),
                     style: TextStyle(
                       fontFamily: 'Inter',
                       fontSize: 13,
@@ -1346,7 +1343,7 @@ Thank you for shopping at K-TEX!
                 ),
               ),
               Text(
-                'Rs.${totalWithQuantities.toStringAsFixed(0)}',
+                ktexPrice(totalWithQuantities),
                 style: TextStyle(
                   fontFamily: 'Inter',
                   fontSize: 14,
@@ -1382,7 +1379,7 @@ Thank you for shopping at K-TEX!
           if (isDeliveryFree) ...[
             const SizedBox(height: 4),
             const Text(
-              '🎉 Free delivery on orders above Rs. 5,000',
+              '🎉 Free delivery on orders above Rs. 10,000',
               style: TextStyle(
                 fontFamily: 'Inter',
                 fontSize: 11,
@@ -1405,7 +1402,7 @@ Thank you for shopping at K-TEX!
                 ),
               ),
               Text(
-                'Rs.${(totalWithQuantities + deliveryFee).toStringAsFixed(0)}',
+                ktexPrice(totalWithQuantities + deliveryFee),
                 style: TextStyle(
                   fontFamily: 'Inter',
                   fontSize: 20,
@@ -1803,7 +1800,7 @@ Thank you for shopping at K-TEX!
           ),
           const SizedBox(height: 16),
           _buildConfirmRow('Items', '${widget.products.length} products', textColor, mutedColor),
-          _buildConfirmRow('Total', 'Rs.${totalPrice.toStringAsFixed(0)}', textColor, mutedColor),
+          _buildConfirmRow('Total', ktexPrice(totalPrice), textColor, mutedColor),
           _buildConfirmRow('Delivery', isDeliveryFree ? 'Free' : 'Rs. 300', textColor, mutedColor),
           _buildConfirmRow('Payment', _selectedPaymentMethod, textColor, mutedColor),
           if (_transactionIdController.text.isNotEmpty)
@@ -2038,16 +2035,18 @@ Thank you for shopping at K-TEX!
               child: ElevatedButton(
                 onPressed: _nextStep,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.gold,
-                  foregroundColor: Colors.black,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  backgroundColor: AppColors.goldDark,
+                  foregroundColor: AppColors.card,
+                  padding: const EdgeInsets.symmetric(vertical: 15),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
                   elevation: 0,
                 ),
                 child: Text(
-                  _currentStep == 2 ? 'Confirm Order' : 'Continue',
+                  _currentStep == 2
+                      ? 'PLACE ORDER · ${ktexPrice(totalPrice).toUpperCase()}'
+                      : 'CONTINUE',
                   style: const TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 15,

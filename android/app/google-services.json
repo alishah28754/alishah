@@ -14,21 +14,69 @@
       },
       "oauth_client": [
         {
-          "client_id": "789428609190-ipiup4h7jebs5fmsuafsg9h4f1hl5750.apps.googleusercontent.com",
-          "client_type": 3
+          "client_id": "789428609190-1f8351rh4s585om12u6og1qr28t6saf5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.khm.ktex",
+            "certificate_hash": "c2702f95797a389ceff641b467a0c2e5e2ec4604"
+          }
         },
         {
-          "client_id": "789428609190-android-client.apps.googleusercontent.com",
+          "client_id": "789428609190-3mb6cceklnkhp1blk17hm315t3jkqd0j.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.khm.ktex",
+            "certificate_hash": "0aca49e9a70d3ab76e60b112b33cf1c8a696aa3d"
+          }
+        },
+        {
+          "client_id": "789428609190-7k0mlcm07vpkre93rgo687slvvb8nsc7.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.khm.ktex",
+            "certificate_hash": "4d05cffd1bd10bd43c2ad6c578022602e31751eb"
+          }
+        },
+        {
+          "client_id": "789428609190-k7k5ffn1qt4n8sv2uf6nvkv94uvsp6kn.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.khm.ktex",
+            "certificate_hash": "c58c89e02cd019687fbc23aad4d42a0ed5ab2a87"
+          }
+        },
+        {
+          "client_id": "789428609190-l18g1ldoququ0fblev3s90h392feoih3.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.khm.ktex",
             "certificate_hash": "8df61c08882a82b90d54c923a031f673b1c70f7a"
           }
+        },
+        {
+          "client_id": "789428609190-t5ij5rsb90t12hegvf2rn6bin6cgn17f.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.khm.ktex",
+            "certificate_hash": "c8fede1a1983234adc088dc89e2bc2210571f663"
+          }
+        },
+        {
+          "client_id": "789428609190-u45ika4ooj6nj4mm4750qo9j631aoc96.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.khm.ktex",
+            "certificate_hash": "237bccaab8c6382e09895239f9e8bfd3dbbc7e6e"
+          }
+        },
+        {
+          "client_id": "789428609190-ipiup4h7jebs5fmsuafsg9h4f1hl5750.apps.googleusercontent.com",
+          "client_type": 3
         }
       ],
       "api_key": [
         {
-          "current_key": "AIzaSyANByqpD17pjW9iF0oK3TEoZLhmXu1w1YE"
+          "current_key": "AIzaSyCWnHA6HhKF3GQuedXBGk8GJh1RoKsUPpc"
         }
       ],
       "services": {
@@ -37,6 +85,13 @@
             {
               "client_id": "789428609190-ipiup4h7jebs5fmsuafsg9h4f1hl5750.apps.googleusercontent.com",
               "client_type": 3
+            },
+            {
+              "client_id": "789428609190-eclr8em8e98r3iv734i8e3329deh50hc.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.ktex"
+              }
             }
           ]
         }

@@ -1,6 +1,8 @@
 // cart_model.dart
+import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:ktex_home/models/models.dart';  // ← ADD THIS IMPORT
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:ktex_home/models/models.dart';
 
 /// A single line in the cart. Uses ID for unique identification.
 class CartItem {
@@ -47,14 +49,20 @@ class CartItem {
       id: json['product_id']?.toString() ?? '',
       name: json['name'] ?? '',
       imageUrl: json['image_url'] ?? '',
-      price: json['price'] ?? 0,
-      quantity: json['quantity'] ?? 1,
+      price: (json['price'] as num?)?.toInt() ?? 0,
+      quantity: (json['quantity'] as num?)?.toInt() ?? 1,
     );
   }
 }
 
 /// Holds the cart contents and notifies listeners.
 class CartModel extends ChangeNotifier {
+  CartModel() {
+    _loadFromLocal();
+  }
+
+  static const _kCart = 'cart_items_v1';
+
   final List<CartItem> _items = [];
 
   List<CartItem> get items => List.unmodifiable(_items);
@@ -149,15 +157,38 @@ class CartModel extends ChangeNotifier {
     return _items.any((i) => i.id == id);
   }
 
-  // Local storage for offline support (future)
-  void _saveToLocal() {
-    // TODO: Save to SharedPreferences/Hive when implemented
-    // For now, just a placeholder
+  // Cart is kept on the phone so it survives closing the app.
+  Future<void> _saveToLocal() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+          _kCart, jsonEncode(_items.map((i) => i.toJson()).toList()));
+    } catch (_) {
+      // Saving is best-effort; the in-memory cart still works.
+    }
   }
 
-  // Future: Load from local storage
-  void _loadFromLocal() {
-    // TODO: Load from SharedPreferences/Hive when implemented
+  Future<void> _loadFromLocal() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_kCart);
+      if (raw == null || raw.isEmpty) return;
+      final list = jsonDecode(raw);
+      if (list is! List) return;
+      final saved = list
+          .whereType<Map<String, dynamic>>()
+          .map(CartItem.fromJson)
+          .where((i) => i.id.isNotEmpty && i.quantity > 0)
+          .toList();
+      // Anything added before loading finished stays; saved lines are merged in.
+      for (final item in saved) {
+        if (!_items.any((i) => i.id == item.id)) _items.add(item);
+      }
+      notifyListeners();
+      _saveToLocal();
+    } catch (_) {
+      // Corrupt data → start with an empty cart.
+    }
   }
 }
 

@@ -7,6 +7,7 @@ import 'package:ktex_home/pages/cart_page.dart';
 import 'package:ktex_home/pages/favourites_page.dart';
 import 'package:ktex_home/pages/coming_soon_page.dart';
 import 'package:ktex_home/pages/home_page.dart';
+import 'package:ktex_home/pages/home_page_a.dart';
 import 'package:ktex_home/pages/categories_page.dart';
 import 'package:ktex_home/screens/profile_screen.dart';
 import 'package:ktex_home/screens/order_screen.dart';
@@ -56,9 +57,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
         return FavouritesPage(onGoHome: _goToHome);
       case 2:
       default:
-        return HomePage(
+        // Option A "Boutique" home (old HomePage kept in home_page.dart)
+        return HomePageA(
+          onCartTap: () => _onTabSelected(1),
           onProfileTap: _openProfile,
-          profileImage: _profileImage,
         );
     }
   }
