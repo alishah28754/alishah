@@ -60,6 +60,11 @@ android {
         release {
             // Signed with the Play upload key (SHA1 23:7B:CC:AA:...:7E:6E)
             signingConfig = signingConfigs.getByName("release")
+            // Keep Firebase classes that R8 would otherwise strip (see proguard-rules.pro).
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 }

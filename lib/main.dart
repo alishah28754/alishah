@@ -20,29 +20,41 @@ import 'package:ktex_home/models/order_model.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Load .env and start Firebase at the same time instead of one after the
-  // other. A missing .env never crashes the app.
-  await Future.wait([
-    dotenv.load().catchError((_) {}),
-    if (!kIsWeb)
-      Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform),
-  ]);
+  // Startup must never block the first screen. Before this fix, an error or a
+  // very slow Firebase start here meant runApp() was never reached and the app
+  // stayed on the logo splash forever. Every step below is wrapped in
+  // try/catch with a time limit, so the app always opens.
+  try {
+    await dotenv.load().timeout(const Duration(seconds: 3));
+  } catch (e) {
+    debugPrint('.env not loaded: $e');
+  }
 
-  // Crashlytics: app ke crashes aur errors Firebase Console mein report hon.
   if (!kIsWeb) {
-    // Debug builds se report na jaye, sirf asal users (release) ke crashes
-    await FirebaseCrashlytics.instance
-        .setCrashlyticsCollectionEnabled(!kDebugMode);
+    try {
+      await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform)
+          .timeout(const Duration(seconds: 8));
 
-    // Flutter UI errors (grey/red screen wale)
-    FlutterError.onError =
-        FirebaseCrashlytics.instance.recordFlutterFatalError;
+      // Crashlytics: app ke crashes aur errors Firebase Console mein report hon.
+      // Debug builds se report na jaye, sirf asal users (release) ke crashes.
+      // Not awaited: it must not hold up the first screen.
+      FirebaseCrashlytics.instance
+          .setCrashlyticsCollectionEnabled(!kDebugMode)
+          .catchError((_) {});
 
-    // Baqi async errors (API calls, futures waghaira)
-    PlatformDispatcher.instance.onError = (error, stack) {
-      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
-      return true;
-    };
+      // Flutter UI errors (grey/red screen wale)
+      FlutterError.onError =
+          FirebaseCrashlytics.instance.recordFlutterFatalError;
+
+      // Baqi async errors (API calls, futures waghaira)
+      PlatformDispatcher.instance.onError = (error, stack) {
+        FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+        return true;
+      };
+    } catch (e) {
+      // Firebase failed or took too long: open the app anyway.
+      debugPrint('Firebase startup skipped: $e');
+    }
   }
 
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -83,6 +95,14 @@ class _KTexAppState extends State<KTexApp> {
   }
 
   Future<void> _initializeApp() async {
+    try {
+      await _loadOrders();
+    } catch (e) {
+      debugPrint('Orders init failed: $e');
+    }
+  }
+
+  Future<void> _loadOrders() async {
     final prefs = await SharedPreferences.getInstance();
     final isLoggedIn = prefs.getBool('isLoggedIn') ?? false;
     final userEmail = prefs.getString('userEmail');
