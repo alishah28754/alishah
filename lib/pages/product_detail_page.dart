@@ -33,6 +33,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   // Fallback list is used until it loads, or if the product has no sizes.
   List<String> _availableSizes = ['S', 'M', 'L', 'XL', 'XXL'];
   Set<String> _soldOutSizes = {};
+  // Raw size entries from the backend ({size, stock, color}) and product stock,
+  // used to work out stock per colour exactly like the website.
+  List<Map> _sizeEntries = [];
+  int? _productStock;
   List<_ColorOption> _colors = [];
 
   // Full product from GET /api/products/:id (description, care, pieces, FAQs…
@@ -145,6 +149,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   void _applyVariants(Map<String, dynamic>? data) {
     if (data == null) return;
     final sizes = data['sizes'];
+    if (sizes is List) _sizeEntries = sizes.whereType<Map>().toList();
+    final ps = data['stock'];
+    if (ps is num) _productStock = ps.toInt();
+    if (ps is String) _productStock = int.tryParse(ps);
     if (sizes is List && sizes.isNotEmpty) {
       final names = <String>[];
       final soldOut = <String>{};
@@ -169,6 +177,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                 (c['name'] ?? '').toString(),
                 _parseHex((c['hexCode'] ?? c['hex'] ?? '').toString()),
                 _imageUrls(c['images']),
+                (c['hexCode'] ?? c['hex'] ?? '').toString(),
               ))
           .where((c) => c.name.isNotEmpty)
           .toList();
@@ -206,6 +215,99 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   String get _activeImage =>
       _galleryImages[_imageIndex.clamp(0, _galleryImages.length - 1)];
 
+  /// Trousers, shorts, cargo, denim… (same keyword rule as the website).
+  bool get _isBottom {
+    final m = widget.product.metadata ?? const {};
+    final text = [
+      widget.product.name,
+      widget.product.category,
+      m['subCategory'],
+      m['category'],
+      m['mainCategory'],
+      m['slug'],
+    ].where((e) => e != null).join(' ').toLowerCase();
+    const tops = ['shirt', 'polo', 'tee', 'hoodie', 'jacket', 'sweater', 'sweatshirt',
+      'kurta', 'upper', 'blazer', 'coat', 'vest', 'henley', 'sleeve'];
+    if (tops.any(text.contains)) return false;
+    const bottoms = ['trouser', 'pant', 'jean', 'short', 'cargo', 'denim', 'jogger',
+      'sweatpant', 'chino', 'boxer', 'pajama', 'pyjama', 'tights', 'legging', 'capri', 'bottom'];
+    return bottoms.any(text.contains);
+  }
+
+  /// Stock of [size] in the colour on screen. Mirrors computeSizeStock() on
+  /// ktexstore.com so app and website always agree on what is sold out:
+  /// 1) per-size stock saved with the colour ("#hex|S:5_M:0" or "#hex|5_0_3"),
+  /// 2) a size entry for that colour, 3) a size entry (single-colour products),
+  /// 4) the product's total stock.
+  int _stockFor(String size) {
+    const bToL = {'30': 'S', '32': 'M', '34': 'L', '36': 'XL', '38': 'XXL'};
+    final sz = size.toUpperCase().trim();
+    final bottom = _isBottom;
+    final colour = _activeColor;
+
+    final raw = colour?.rawHex ?? '';
+    if (raw.contains('|')) {
+      final parts = raw.split('|')[1].split('_');
+      final kv = <String, int>{};
+      for (final p in parts) {
+        if (!p.contains(':')) continue;
+        final i = p.indexOf(':');
+        kv[p.substring(0, i).toUpperCase().trim()] =
+            (int.tryParse(p.substring(i + 1).trim()) ?? 0).clamp(0, 1 << 30);
+      }
+      if (kv.isNotEmpty) {
+        if (kv.containsKey(sz)) return kv[sz]!;
+        if (bottom && bToL[sz] != null && kv.containsKey(bToL[sz])) return kv[bToL[sz]]!;
+      } else {
+        const topIdx = {'S': 0, 'M': 1, 'L': 2, 'XL': 3, 'XXL': 4};
+        const botIdx = {'30': 0, '32': 1, '34': 2, '36': 3, '38': 4};
+        final idx = (bottom ? botIdx : topIdx)[sz];
+        if (idx != null && idx < parts.length) {
+          return (int.tryParse(parts[idx].trim()) ?? 0).clamp(0, 1 << 30);
+        }
+      }
+    }
+
+    if (_sizeEntries.isNotEmpty) {
+      final legacy = bottom ? (bToL[sz] ?? sz) : sz;
+      bool match(dynamic v) {
+        final t = (v ?? '').toString().toUpperCase().trim();
+        return t == sz || (bottom && t == legacy);
+      }
+      final hasColourSizes =
+          _sizeEntries.any((e) => (e['color'] ?? '').toString().trim().isNotEmpty);
+      Map? entry;
+      final active = colour?.name.trim().toLowerCase() ?? '';
+      if (active.isNotEmpty) {
+        for (final e in _sizeEntries) {
+          if (match(e['size']) && (e['color'] ?? '').toString().trim().toLowerCase() == active) {
+            entry = e;
+            break;
+          }
+        }
+      }
+      if (entry == null && !hasColourSizes) {
+        final primary = _colors.isNotEmpty ? _colors.first.name.trim().toLowerCase() : '';
+        if (primary.isEmpty || active == primary) {
+          for (final e in _sizeEntries) {
+            if (match(e['size'])) {
+              entry = e;
+              break;
+            }
+          }
+        }
+      }
+      if (entry != null && entry['stock'] != null) {
+        final st = entry['stock'];
+        return st is num ? st.toInt() : (int.tryParse(st.toString()) ?? 0);
+      }
+      return 1; // no data for this size: let it be ordered (website does the same)
+    }
+    return _productStock ?? 1;
+  }
+
+  bool _isSoldOut(String size) => !_isUnstitched && _stockFor(size) <= 0;
+
   static Color? _parseHex(String hex) {
     // Two-tone colours are stored as "#AAAAAA|#BBBBBB": use the first.
     var h = hex.split('|').first.replaceAll('#', '').trim();
@@ -237,6 +339,9 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     }
     if (_colors.isNotEmpty && _selectedColor == null) {
       return 'Please select a colour';
+    }
+    if (!_isUnstitched && _selectedSize.isNotEmpty && _isSoldOut(_selectedSize)) {
+      return 'Size $_selectedSize is sold out in this colour';
     }
     return null;
   }
@@ -1212,7 +1317,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
           );
         }
         final isSelected = _selectedSize == size;
-        final soldOut = _soldOutSizes.contains(size);
+        final soldOut = _isSoldOut(size);
         return GestureDetector(
           onTap: () {
             if (soldOut) {
@@ -1273,6 +1378,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
             setState(() {
               _selectedColor = c.name;
               _imageIndex = 0;
+              // Picked size may be sold out in this colour: ask again.
+              if (_selectedSize.isNotEmpty && _isSoldOut(_selectedSize)) _selectedSize = '';
             });
             if (_galleryController.hasClients) _galleryController.jumpToPage(0);
           },
@@ -1757,5 +1864,7 @@ class _ColorOption {
   final String name;
   final Color? color;
   final List<String> images;
-  const _ColorOption(this.name, this.color, [this.images = const []]);
+  /// Raw admin value, e.g. "#C8A27A|S:5_M:0_L:3" (colour + stock per size).
+  final String rawHex;
+  const _ColorOption(this.name, this.color, [this.images = const [], this.rawHex = '']);
 }
