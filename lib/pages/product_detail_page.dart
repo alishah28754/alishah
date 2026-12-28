@@ -6,6 +6,7 @@ import 'package:ktex_home/models/cart_model.dart';
 import 'package:ktex_home/models/favourites_model.dart';
 import 'package:ktex_home/models/models.dart';
 import 'package:ktex_home/screens/buy_now_screen.dart';
+import 'package:ktex_home/config/environment.dart';
 import 'package:ktex_home/services/api_service.dart';
 import 'package:ktex_home/widgets/widgets.dart';
 import 'package:ktex_home/widgets/ktex_ui.dart';
@@ -39,6 +40,12 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   // Both stay null if the request fails; the page then shows built-in defaults.
   Map<String, dynamic>? _details;
   Map<String, dynamic>? _settings;
+
+  @override
+  void dispose() {
+    _galleryController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -161,6 +168,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
           .map((c) => _ColorOption(
                 (c['name'] ?? '').toString(),
                 _parseHex((c['hexCode'] ?? c['hex'] ?? '').toString()),
+                _imageUrls(c['images']),
               ))
           .where((c) => c.name.isNotEmpty)
           .toList();
@@ -168,8 +176,39 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     }
   }
 
+  /// Photo URLs of one colour, same as the website: each entry is a string
+  /// or {url: ...}; relative /uploads paths are served by the backend.
+  static List<String> _imageUrls(dynamic list) {
+    if (list is! List) return const [];
+    final apiRoot = Environment.apiBaseUrl.replaceFirst(RegExp(r'/api$'), '');
+    return list
+        .map((e) => (e is Map ? e['url'] : e)?.toString().trim() ?? '')
+        .where((u) => u.isNotEmpty)
+        .map((u) => u.startsWith('http') ? u : '$apiRoot${u.startsWith('/') ? u : '/$u'}')
+        .toList();
+  }
+
+  /// Colour shown on the page: the picked one, else the first (website does the same).
+  _ColorOption? get _activeColor {
+    if (_colors.isEmpty) return null;
+    return _colors.firstWhere((c) => c.name == _selectedColor, orElse: () => _colors.first);
+  }
+
+  /// Photos for the active colour; falls back to the product's main photo.
+  List<String> get _galleryImages {
+    final own = _activeColor?.images ?? const <String>[];
+    return own.isNotEmpty ? own : [widget.product.imageUrl];
+  }
+
+  int _imageIndex = 0;
+  final PageController _galleryController = PageController();
+
+  String get _activeImage =>
+      _galleryImages[_imageIndex.clamp(0, _galleryImages.length - 1)];
+
   static Color? _parseHex(String hex) {
-    var h = hex.replaceAll('#', '').trim();
+    // Two-tone colours are stored as "#AAAAAA|#BBBBBB": use the first.
+    var h = hex.split('|').first.replaceAll('#', '').trim();
     if (h.length == 6) h = 'FF$h';
     final v = int.tryParse(h, radix: 16);
     return v == null ? null : Color(v);
@@ -584,7 +623,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
           product: Product(
             id: _cartLineId,
             name: _cartLineName,
-            imageUrl: p.imageUrl,
+            imageUrl: _activeImage,
             price: p.price,
             originalPrice: p.originalPrice,
             discountPercent: p.discountPercent,
@@ -1002,20 +1041,53 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
         ),
         child: Stack(
           children: [
-            Image.network(
-              widget.product.imageUrl,
+            // Photos of the selected colour (swipe for more), like the website.
+            SizedBox(
               width: double.infinity,
               height: 350,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
-                color: isDark ? Colors.grey[800] : AppColors.surfaceContainerHigh,
-                child: Icon(
-                  Icons.image_outlined,
-                  size: 64,
-                  color: isDark ? Colors.white54 : AppColors.outline,
+              child: PageView.builder(
+                key: ValueKey(_activeColor?.name ?? 'all'),
+                controller: _galleryController,
+                itemCount: _galleryImages.length,
+                onPageChanged: (i) => setState(() => _imageIndex = i),
+                itemBuilder: (_, i) => Image.network(
+                  _galleryImages[i],
+                  width: double.infinity,
+                  height: 350,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    color: isDark ? Colors.grey[800] : AppColors.surfaceContainerHigh,
+                    child: Icon(
+                      Icons.image_outlined,
+                      size: 64,
+                      color: isDark ? Colors.white54 : AppColors.outline,
+                    ),
+                  ),
                 ),
               ),
             ),
+            if (_galleryImages.length > 1)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 14,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(_galleryImages.length, (i) {
+                    final on = i == _imageIndex;
+                    return AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      width: on ? 18 : 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: on ? Colors.black87 : Colors.black26,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    );
+                  }),
+                ),
+              ),
             // Zoom icon overlay
             Positioned(
               bottom: 16,
@@ -1080,7 +1152,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   minScale: 0.5,
                   maxScale: 4.0,
                   child: Image.network(
-                    widget.product.imageUrl,
+                    _activeImage,
                     fit: BoxFit.contain,
                     errorBuilder: (_, __, ___) => Container(
                       color: Colors.grey[800],
@@ -1198,7 +1270,11 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
         return GestureDetector(
           onTap: () {
             HapticFeedback.selectionClick();
-            setState(() => _selectedColor = c.name);
+            setState(() {
+              _selectedColor = c.name;
+              _imageIndex = 0;
+            });
+            if (_galleryController.hasClients) _galleryController.jumpToPage(0);
           },
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -1312,7 +1388,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                 cart.addItem(
                   id: _cartLineId,
                   name: _cartLineName,
-                  imageUrl: widget.product.imageUrl,
+                  imageUrl: _activeImage,
                   price: widget.product.price,
                 );
               }
@@ -1680,5 +1756,6 @@ class _QuantityButton extends StatelessWidget {
 class _ColorOption {
   final String name;
   final Color? color;
-  const _ColorOption(this.name, this.color);
+  final List<String> images;
+  const _ColorOption(this.name, this.color, [this.images = const []]);
 }
