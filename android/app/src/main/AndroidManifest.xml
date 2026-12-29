@@ -25,6 +25,8 @@
     </queries>
 
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Push notifications on Android 13+ -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
     <!-- Approximate location only, for "Use my location" on the checkout map.
          Precise location is not needed: the user drags the pin to the exact address.
@@ -60,6 +62,12 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_gold" />
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

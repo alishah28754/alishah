@@ -32,8 +32,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
+    final notifications = await NotificationService.getNotificationsEnabled();
+    if (!mounted) return;
     setState(() {
-      _notifications = prefs.getBool('notificationsEnabled') ?? true;
+      _notifications = notifications;
       _emailUpdates = prefs.getBool('emailUpdates') ?? true;
       _offlineMode = prefs.getBool('offlineMode') ?? false;
       _language = prefs.getString('language') ?? 'English';
@@ -144,13 +146,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _buildSwitchTile(
                 icon: Icons.notifications_outlined,
                 title: 'Push Notifications',
-                subtitle: 'Receive order updates',
+                subtitle: 'New collections and sales',
                 value: _notifications,
                 onChanged: (value) async {
-                  setState(() => _notifications = value);
-                  await NotificationService.setNotificationsEnabled(value);
-                  await _saveSetting('notificationsEnabled', value);
                   HapticFeedback.lightImpact();
+                  setState(() => _notifications = value);
+                  final on = await NotificationService.setNotificationsEnabled(value);
+                  if (!mounted || on == value) return;
+                  setState(() => _notifications = on);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(value
+                          ? 'Notifications are blocked. Allow them for K-TEX in your phone settings.'
+                          : 'Could not turn notifications off. Please try again.'),
+                    ),
+                  );
                 },
                 cardColor: cardColor,
                 textColor: textColor,

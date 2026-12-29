@@ -68,10 +68,22 @@ class ApiException implements Exception {
   final String message;
   final int? statusCode;
 
-  const ApiException(this.message, [this.statusCode]);
+  /// Machine-readable reason from the backend, e.g. 'VOUCHER_REJECTED'.
+  final String? code;
+
+  const ApiException(this.message, [this.statusCode, this.code]);
 
   @override
   String toString() => message;
+}
+
+/// A discount code the backend has accepted.
+class Voucher {
+  final String code;
+  final int amount; // PKR off the order
+  final bool firstOrderOnly;
+
+  const Voucher({required this.code, required this.amount, required this.firstOrderOnly});
 }
 
 /// API Service
@@ -154,6 +166,7 @@ class ApiService {
     throw ApiException(
       map?['message'] ?? 'Request failed (${res.statusCode}).',
       res.statusCode,
+      map?['code']?.toString(),
     );
   }
 
@@ -350,6 +363,18 @@ class ApiService {
   // ORDERS
   // ============================================================
 
+  /// GET /api/orders/voucher/:code. Throws [ApiException] with code
+  /// 'VOUCHER_REJECTED' when the discount code does not exist.
+  Future<Voucher> checkVoucher(String code) async {
+    final data = await get('/orders/voucher/${Uri.encodeComponent(code.trim())}');
+    final map = data as Map<String, dynamic>;
+    return Voucher(
+      code: map['code'].toString(),
+      amount: _num(map['amount']),
+      firstOrderOnly: map['firstOrderOnly'] == true,
+    );
+  }
+
   /// Places the order on the website backend (POST /api/orders/guest).
   /// Works for guests and signed-in users (the login token links the order
   /// to the customer). The order shows in the website's admin panel.
@@ -411,6 +436,8 @@ class ApiService {
         if (txn.isNotEmpty) 'transactionId': txn,
       },
       'notes': 'Placed from K-TEX Android app',
+      // The backend checks the code and takes the discount off the total.
+      if (payload['voucher_code'] != null) 'voucherCode': payload['voucher_code'],
       // Base64 data URI; the backend uploads it to Cloudinary (same as website).
       if (payload['payment_screenshot'] != null)
         'paymentScreenshot': payload['payment_screenshot'],

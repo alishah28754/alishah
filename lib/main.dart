@@ -16,6 +16,7 @@ import 'package:ktex_home/firebase_options.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:ktex_home/providers/theme_provider.dart';
 import 'package:ktex_home/models/order_model.dart';
+import 'package:ktex_home/services/notification_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -100,6 +101,10 @@ class _KTexAppState extends State<KTexApp> {
     } catch (e) {
       debugPrint('Orders init failed: $e');
     }
+
+    // Let the customer see the shop first, then ask for notifications (once).
+    await Future.delayed(const Duration(seconds: 3));
+    await NotificationService.askOnce();
   }
 
   Future<void> _loadOrders() async {

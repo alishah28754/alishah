@@ -12,6 +12,7 @@ import 'package:ktex_home/models/models.dart';
 import 'package:ktex_home/navigation/main_navigation_shell.dart';
 import 'package:ktex_home/models/order_model.dart';
 import 'package:ktex_home/services/api_service.dart';
+import 'package:ktex_home/widgets/voucher_field.dart';
 import 'package:ktex_home/screens/location_picker_screen.dart';
 
 class CheckoutScreen extends StatefulWidget {
@@ -42,6 +43,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   bool _showClaimCode = false;
   File? _screenshotImage;
   bool _isImageUploaded = false;
+  Voucher? _voucher;
 
   // 🔥 City areas dropdown
   List<String> _cityAreas = [];
@@ -166,7 +168,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     return total >= kFreeDeliveryThreshold ? 0 : kDeliveryFee.toDouble();
   }
 
-  double get totalPrice => _getTotalWithQuantities() + deliveryFee;
+  /// Never more than the items cost (same rule as the backend).
+  double get discount {
+    final items = _getTotalWithQuantities();
+    final amount = (_voucher?.amount ?? 0).toDouble();
+    return amount > items ? items : amount;
+  }
+
+  double get totalPrice => _getTotalWithQuantities() + deliveryFee - discount;
   bool get isDeliveryFree => _getTotalWithQuantities() >= kFreeDeliveryThreshold;
 
   bool get isOnlinePayment =>
@@ -394,7 +403,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       );
       totalWithQuantities += p.price * cartItem.quantity;
     }
-    final finalTotal = totalWithQuantities + deliveryFee;
+    final finalTotal = totalWithQuantities + deliveryFee - discount;
 
     final String message = '''
 🛍️ *K-TEX ORDER DETAILS*
@@ -426,7 +435,7 @@ Total Items: ${widget.products.fold<int>(0, (sum, p) {
       return sum + cartItem.quantity;
     })}
 Subtotal: Rs.${totalWithQuantities.toStringAsFixed(0)}
-Delivery: ${isDeliveryFree ? 'FREE' : 'Rs. 300'}
+Delivery: ${isDeliveryFree ? 'FREE' : 'Rs. 300'}${discount > 0 ? '\nDiscount (${_voucher!.code}): -Rs. ${discount.toStringAsFixed(0)}' : ''}
 Total: Rs.${finalTotal.toStringAsFixed(0)}
 Status: $status
 💳 *Payment Method*
@@ -539,6 +548,7 @@ Thank you for shopping at K-TEX!
       'zip': '',
       'payment_method': _selectedPaymentMethod,
       'transaction_id': _transactionIdController.text.trim(),
+      if (_voucher != null) 'voucher_code': _voucher!.code,
     };
 
     // Create the order on the backend so it appears in the admin panel and
@@ -548,10 +558,15 @@ Thank you for shopping at K-TEX!
       order = await ApiService.instance.createOrder(payload);
     } on ApiException catch (e) {
       if (!mounted) return;
+      final rejected = e.code == 'VOUCHER_REJECTED';
+      if (rejected) setState(() => _voucher = null); // the total on screen updates with it
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Could not place order: ${e.message}'),
+          content: Text(rejected
+              ? '${e.message} It has been removed. Please check the new total and place the order again.'
+              : 'Could not place order: ${e.message}'),
           backgroundColor: Colors.red,
+          duration: Duration(seconds: rejected ? 7 : 4),
         ),
       );
       return;
@@ -1388,6 +1403,32 @@ Thank you for shopping at K-TEX!
               ),
             ),
           ],
+          if (discount > 0) ...[
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Discount (${_voucher!.code})',
+                  style: TextStyle(fontFamily: 'Inter', fontSize: 14, color: mutedColor),
+                ),
+                Text(
+                  '- ${ktexPrice(discount)}',
+                  style: const TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.success,
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 12),
+          VoucherField(
+            applied: _voucher,
+            onChanged: (v) => setState(() => _voucher = v),
+          ),
           const Divider(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1402,7 +1443,7 @@ Thank you for shopping at K-TEX!
                 ),
               ),
               Text(
-                ktexPrice(totalWithQuantities + deliveryFee),
+                ktexPrice(totalPrice),
                 style: TextStyle(
                   fontFamily: 'Inter',
                   fontSize: 20,
@@ -1802,6 +1843,8 @@ Thank you for shopping at K-TEX!
           _buildConfirmRow('Items', '${widget.products.length} products', textColor, mutedColor),
           _buildConfirmRow('Total', ktexPrice(totalPrice), textColor, mutedColor),
           _buildConfirmRow('Delivery', isDeliveryFree ? 'Free' : 'Rs. 300', textColor, mutedColor),
+          if (discount > 0)
+            _buildConfirmRow('Discount (${_voucher!.code})', '- ${ktexPrice(discount)}', textColor, mutedColor),
           _buildConfirmRow('Payment', _selectedPaymentMethod, textColor, mutedColor),
           if (_transactionIdController.text.isNotEmpty)
             _buildConfirmRow('Transaction ID', _transactionIdController.text, textColor, mutedColor),
