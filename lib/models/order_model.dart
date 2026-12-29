@@ -73,7 +73,8 @@ class Order {
     date: json['date'] ?? '',
     items: json['items'] ?? 0,
     total: json['total'] ?? 0,
-    status: json['status'] ?? 'Processing',
+    // Orders saved by 1.0.8 and older hold 'Shipped', which no order screen knows.
+    status: json['status'] == 'Shipped' ? 'In Transit' : (json['status'] ?? 'Processing'),
     payment: json['payment'] ?? '',
     tracking: json['tracking'] ?? '',
     image: json['image'] ?? '',

@@ -18,7 +18,7 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
   final TextEditingController _orderIdController = TextEditingController();
   bool _isTracking = false;
   String? _orderStatus;
-  String? _estimatedDelivery;
+  String? _orderDate;
   String? _trackingNumber;
   String? _errorMessage;
 
@@ -46,6 +46,7 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
         return Colors.green;
       case 'In Transit':
         return Colors.orange;
+      case 'Confirmed':
       case 'Processing':
         return Colors.blue;
       case 'Cancelled':
@@ -61,6 +62,7 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
         return Icons.check_circle;
       case 'In Transit':
         return Icons.local_shipping;
+      case 'Confirmed':
       case 'Processing':
         return Icons.hourglass_top;
       case 'Cancelled':
@@ -78,7 +80,7 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
       setState(() {
         _errorMessage = 'Please enter an Order ID';
         _orderStatus = null;
-        _estimatedDelivery = null;
+        _orderDate = null;
         _trackingNumber = null;
       });
       return;
@@ -107,12 +109,12 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
       _isTracking = false;
       if (foundOrder != null) {
         _orderStatus = foundOrder.status;
-        _estimatedDelivery = foundOrder.date; // or a future date
+        _orderDate = foundOrder.date;
         _trackingNumber = foundOrder.tracking;
         _errorMessage = null;
       } else {
         _orderStatus = null;
-        _estimatedDelivery = null;
+        _orderDate = null;
         _trackingNumber = null;
         _errorMessage = 'Order not found. Please check the Order ID.';
       }
@@ -129,7 +131,7 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
 📦 *Order Details*
 Order ID: ${_orderIdController.text.trim()}
 Status: $_orderStatus
-Estimated Delivery: $_estimatedDelivery
+${(_orderDate ?? '').isNotEmpty ? 'Order date: $_orderDate' : ''}
 ${_trackingNumber != null ? 'Tracking: $_trackingNumber' : ''}
 
 ━━━━━━━━━━━━━━━━━━━━━
@@ -390,14 +392,15 @@ Thank you for shopping at K-TEX!
                                           color: _getStatusColor(_orderStatus!),
                                         ),
                                       ),
-                                      Text(
-                                        'Estimated Delivery: $_estimatedDelivery',
-                                        style: TextStyle(
-                                          fontFamily: 'Inter',
-                                          fontSize: 13,
-                                          color: mutedColor,
+                                      if ((_orderDate ?? '').isNotEmpty)
+                                        Text(
+                                          'Order date: $_orderDate',
+                                          style: TextStyle(
+                                            fontFamily: 'Inter',
+                                            fontSize: 13,
+                                            color: mutedColor,
+                                          ),
                                         ),
-                                      ),
                                       if (_trackingNumber != null) ...[
                                         const SizedBox(height: 4),
                                         Row(

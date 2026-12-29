@@ -504,7 +504,8 @@ class ApiService {
   static String _statusLabel(String? status) {
     switch (status) {
       case 'shipped':
-        return 'Shipped';
+        // The order screens (filter, count, progress bar) know this step as 'In Transit'.
+        return 'In Transit';
       case 'delivered':
         return 'Delivered';
       case 'cancelled':
