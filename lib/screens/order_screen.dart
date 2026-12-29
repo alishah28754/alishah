@@ -38,7 +38,12 @@ class _OrderScreenState extends State<OrderScreen> {
 
     // Apply filter only
     if (_selectedFilter != 'All') {
-      orders = orders.where((order) => order.status == _selectedFilter).toList();
+      orders = orders
+          .where((order) =>
+              order.status == _selectedFilter ||
+              // 'Confirmed' has no chip of its own
+              (_selectedFilter == 'Processing' && order.status == 'Confirmed'))
+          .toList();
     }
 
     return orders;
@@ -50,6 +55,7 @@ class _OrderScreenState extends State<OrderScreen> {
         return Colors.green;
       case 'In Transit':
         return Colors.orange;
+      case 'Confirmed':
       case 'Processing':
         return Colors.blue;
       case 'Cancelled':
@@ -508,6 +514,7 @@ class _OrderCard extends StatelessWidget {
         return Colors.green;
       case 'In Transit':
         return Colors.orange;
+      case 'Confirmed':
       case 'Processing':
         return Colors.blue;
       case 'Cancelled':
@@ -1167,7 +1174,8 @@ class _OrderDetailSheetState extends State<_OrderDetailSheet> {
 
   Widget _buildTrackingProgress(String status, Color textColor, Color mutedColor) {
     final steps = ['Order Placed', 'Processing', 'In Transit', 'Delivered'];
-    int currentStep = steps.indexOf(status);
+    // A confirmed order is past 'Order Placed' and not shipped yet.
+    int currentStep = steps.indexOf(status == 'Confirmed' ? 'Processing' : status);
     if (currentStep == -1) currentStep = 0;
 
     return Column(
@@ -1232,6 +1240,7 @@ class _OrderDetailSheetState extends State<_OrderDetailSheet> {
         return Colors.green;
       case 'In Transit':
         return Colors.orange;
+      case 'Confirmed':
       case 'Processing':
         return Colors.blue;
       case 'Cancelled':
